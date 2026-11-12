@@ -1,0 +1,33 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "noEmit": true,
+    "types": [
+      "vite/client"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "canvasflow": [
+        "../../src/core/index.ts"
+      ],
+      "canvasflow/dom": [
+        "../../src/dom/index.ts"
+      ],
+      "canvasflow/ui": [
+        "../../src/ui/index.ts"
+      ],
+      "canvasflow/collab": [
+        "../../src/collab/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "vite.config.ts"
+  ]
+}

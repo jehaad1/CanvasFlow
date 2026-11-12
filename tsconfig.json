@@ -1,0 +1,42 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "canvasflow": [
+        "src/core/index.ts"
+      ],
+      "canvasflow/dom": [
+        "src/dom/index.ts"
+      ],
+      "canvasflow/ui": [
+        "src/ui/index.ts"
+      ],
+      "canvasflow/collab": [
+        "src/collab/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "test",
+    "tsup.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "src/react-native",
+    "node_modules",
+    "dist",
+    "examples"
+  ]
+}

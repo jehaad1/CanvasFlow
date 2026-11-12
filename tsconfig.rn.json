@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022"],
+    "types": [],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": { "canvasflow": ["src/core/index.ts"] }
+  },
+  "include": ["src/react-native"]
+}

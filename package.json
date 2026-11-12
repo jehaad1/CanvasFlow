@@ -1,0 +1,277 @@
+{
+  "name": "canvasflow",
+  "version": "3.0.0",
+  "description": "A zero-dependency canvas and whiteboard engine: headless core, SVG renderer, default UI, undo and redo, realtime collaboration, and bindings for React, Vue, Solid, Svelte, Angular, Preact, ShadowJS and React Native.",
+  "license": "MIT",
+  "author": "Jehaad Aljohani",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jehaad1/CanvasFlow.git"
+  },
+  "homepage": "https://canvasflow.dev",
+  "bugs": {
+    "url": "https://github.com/jehaad1/CanvasFlow/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "workspaces": [
+    "examples/*"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./dom": {
+      "import": {
+        "types": "./dist/dom.d.ts",
+        "default": "./dist/dom.js"
+      },
+      "require": {
+        "types": "./dist/dom.d.cts",
+        "default": "./dist/dom.cjs"
+      }
+    },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/ui.d.cts",
+        "default": "./dist/ui.cjs"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
+    },
+    "./vue": {
+      "import": {
+        "types": "./dist/vue.d.ts",
+        "default": "./dist/vue.js"
+      },
+      "require": {
+        "types": "./dist/vue.d.cts",
+        "default": "./dist/vue.cjs"
+      }
+    },
+    "./solid": {
+      "import": {
+        "types": "./dist/solid.d.ts",
+        "default": "./dist/solid.js"
+      },
+      "require": {
+        "types": "./dist/solid.d.cts",
+        "default": "./dist/solid.cjs"
+      }
+    },
+    "./svelte": {
+      "import": {
+        "types": "./dist/svelte.d.ts",
+        "default": "./dist/svelte.js"
+      },
+      "require": {
+        "types": "./dist/svelte.d.cts",
+        "default": "./dist/svelte.cjs"
+      }
+    },
+    "./angular": {
+      "import": {
+        "types": "./dist/angular.d.ts",
+        "default": "./dist/angular.js"
+      },
+      "require": {
+        "types": "./dist/angular.d.cts",
+        "default": "./dist/angular.cjs"
+      }
+    },
+    "./preact": {
+      "import": {
+        "types": "./dist/preact.d.ts",
+        "default": "./dist/preact.js"
+      },
+      "require": {
+        "types": "./dist/preact.d.cts",
+        "default": "./dist/preact.cjs"
+      }
+    },
+    "./shadow": {
+      "import": {
+        "types": "./dist/shadow.d.ts",
+        "default": "./dist/shadow.js"
+      },
+      "require": {
+        "types": "./dist/shadow.d.cts",
+        "default": "./dist/shadow.cjs"
+      }
+    },
+    "./react-native": {
+      "react-native": "./src/react-native/index.tsx",
+      "import": {
+        "types": "./dist/react-native.d.ts",
+        "default": "./dist/react-native.js"
+      },
+      "require": {
+        "types": "./dist/react-native.d.cts",
+        "default": "./dist/react-native.cjs"
+      }
+    },
+    "./collab": {
+      "import": {
+        "types": "./dist/collab.d.ts",
+        "default": "./dist/collab.js"
+      },
+      "require": {
+        "types": "./dist/collab.d.cts",
+        "default": "./dist/collab.cjs"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
+    },
+    "./convex": {
+      "import": {
+        "types": "./dist/convex.d.ts",
+        "default": "./dist/convex.js"
+      },
+      "require": {
+        "types": "./dist/convex.d.cts",
+        "default": "./dist/convex.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "canvasflow-server": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src/react-native",
+    "LICENSE",
+    "README.md",
+    "AGENTS.md"
+  ],
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "dev": "tsup --watch",
+    "prepare": "npm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.rn.json && tsc --noEmit -p e2e/tsconfig.json",
+    "check": "npm run typecheck && npm run test && npm run build && npm run check:treeshake",
+    "example": "turbo run dev --filter=vanilla",
+    "server": "node dist/cli.js",
+    "check:treeshake": "node scripts/check-treeshake.mjs",
+    "test:browsers": "playwright test",
+    "bench": "node --expose-gc scripts/bench.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18",
+    "react-native": ">=0.74",
+    "react-native-svg": ">=15",
+    "vue": ">=3.3",
+    "solid-js": ">=1.8",
+    "preact": ">=10",
+    "@angular/core": ">=17",
+    "@shadow-js/core": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "react-native-svg": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "preact": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "@shadow-js/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@angular/core": "^20.3.34",
+    "@playwright/test": "1.63.0",
+    "@shadow-js/core": "^1.0.5",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "preact": "^10.29.8",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-svg": "15.16.0",
+    "rxjs": "^7.8.2",
+    "solid-js": "^1.9.17",
+    "tsup": "^9.0.0",
+    "turbo": "^2.11.10",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.5",
+    "vue": "^3.5.44"
+  },
+  "keywords": [
+    "canvas",
+    "whiteboard",
+    "svg",
+    "editor",
+    "drawing",
+    "diagram",
+    "infinite-canvas",
+    "collaboration",
+    "crdt",
+    "react",
+    "react-native",
+    "headless",
+    "vue",
+    "solid",
+    "svelte",
+    "angular",
+    "preact",
+    "shadowjs",
+    "rtl"
+  ],
+  "packageManager": "npm@11.20.0"
+}
