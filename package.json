@@ -1,6 +1,6 @@
 {
   "name": "canvasflow",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "A zero-dependency canvas and whiteboard engine: headless core, SVG renderer, default UI, undo and redo, realtime collaboration, and bindings for React, Vue, Solid, Svelte, Angular, Preact, ShadowJS and React Native.",
   "license": "MIT",
   "author": "Jehaad Aljohani",

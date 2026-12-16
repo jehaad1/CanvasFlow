@@ -39,7 +39,7 @@ function valueWins(incoming: unknown, current: unknown): boolean {
 
 /** Field names a remote peer may set: never `id`, never anything that would reach a prototype. */
 function validField(k: string): boolean {
-  return k !== 'id' && k !== '__proto__' && !k.endsWith('.__proto__')
+  return k !== 'id' && (k.charCodeAt(k.length - 1) !== 95 || (k !== '__proto__' && !k.endsWith('.__proto__')))
 }
 
 export type SyncOp =
@@ -68,8 +68,6 @@ export interface StateEncoding {
   /** Include when each deletion was first seen (`deletedSeen`), for a snapshot kept on disk. Never put it on the wire. */
   seen?: boolean
 }
-
-const NESTED = new Set(['props', 'meta'])
 
 /**
  * On the wire a field value of `null` has always meant "this field was cleared" (absent). A field whose
@@ -134,11 +132,15 @@ export function toLegacyState(state: SyncDocState): SyncDocState {
 /** Record → flat field map ("props.w", "meta.name", "x"…). */
 export function flattenRecord(r: AnyRecord): Flat {
   const out: Flat = {}
-  for (const [k, v] of Object.entries(r)) {
-    if (k === 'id') continue
-    if (NESTED.has(k) && v && typeof v === 'object' && !Array.isArray(v)) {
+  const rec = r as unknown as Record<string, unknown>
+  for (const k in rec) {
+    if (k === 'id' || !hasOwn(rec, k)) continue
+    const v = rec[k]
+    if ((k === 'props' || k === 'meta') && v && typeof v === 'object' && !Array.isArray(v)) {
       out[k] = '{}'
-      for (const [pk, pv] of Object.entries(v as object)) out[`${k}.${pk}`] = encodeField(pv)
+      const sub = v as Record<string, unknown>
+      const prefix = k + '.'
+      for (const pk in sub) if (hasOwn(sub, pk)) out[prefix + pk] = encodeField(sub[pk])
     } else out[k] = encodeField(v)
   }
   return out
@@ -146,14 +148,15 @@ export function flattenRecord(r: AnyRecord): Flat {
 
 export function unflattenRecord(id: string, flat: Flat): AnyRecord {
   const out: Record<string, unknown> = { id }
-  for (const [k, v] of Object.entries(flat)) {
+  for (const k in flat) {
+    if (!hasOwn(flat, k)) continue
+    const v = flat[k]
     const dot = k.indexOf('.')
-    if (dot > 0 && NESTED.has(k.slice(0, dot))) {
-      const top = k.slice(0, dot)
-      const obj = (out[top] as Record<string, unknown>) ?? (out[top] = {})
+    const top = dot > 0 ? k.slice(0, dot) : ''
+    if (top === 'props' || top === 'meta') {
       const dv = decodeField(v)
-      if (dv !== undefined) obj[k.slice(dot + 1)] = dv
-    } else if (NESTED.has(k)) {
+      if (dv !== undefined) ((out[top] as Record<string, unknown>) ?? (out[top] = {}))[k.slice(dot + 1)] = dv
+    } else if (k === 'props' || k === 'meta') {
       if (!out[k]) out[k] = {}
     } else {
       const dv = decodeField(v)
@@ -161,6 +164,10 @@ export function unflattenRecord(id: string, flat: Flat): AnyRecord {
     }
   }
   return out as unknown as AnyRecord
+}
+
+function isStateAlive(st: RecordState | undefined): boolean {
+  return !!st && !!st.create && (!st.deleted || stampGreater(st.create, st.deleted))
 }
 
 /**
@@ -195,19 +202,19 @@ export class SyncDoc {
   }
 
   isAlive(id: string): boolean {
-    const st = this.states.get(id)
-    return !!st && !!st.create && (!st.deleted || stampGreater(st.create, st.deleted))
+    return isStateAlive(this.states.get(id))
   }
 
   /** The live record with this id, as the replica holds it (undefined when it is unknown or deleted). */
   getRecord(id: string): AnyRecord | undefined {
     const st = this.states.get(id)
-    return st && this.isAlive(id) ? unflattenRecord(id, st.values) : undefined
+    return isStateAlive(st) ? unflattenRecord(id, st!.values) : undefined
   }
 
   /** Known to this replica and deleted (a record it has never heard of is not: it may still be on its way). */
   isDeleted(id: string): boolean {
-    return !!this.states.get(id)?.deleted && !this.isAlive(id)
+    const st = this.states.get(id)
+    return !!st?.deleted && !isStateAlive(st)
   }
 
   /** The deleted record of a kind whose deletion is the newest, as it was when deleted (to bring the last page back, say). */
@@ -215,19 +222,20 @@ export class SyncDoc {
     let best: [string, RecordState] | undefined
     for (const e of this.states) {
       const st = e[1]
-      if (st.deleted && st.create && !this.isAlive(e[0]) && st.values.typeName === typeName && (!best || stampGreater(st.deleted, best[1].deleted))) best = e
+      if (st.deleted && st.create && !isStateAlive(st) && st.values.typeName === typeName && (!best || stampGreater(st.deleted, best[1].deleted))) best = e
     }
     return best && unflattenRecord(best[0], best[1].values)
   }
 
   /** Seed from an existing document without generating ops. */
   seed(records: AnyRecord[]) {
-    for (const r of records) {
+    const st: Stamp = { c: 0, id: this.clientId }
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i]!
       if (this.states.has(r.id)) continue
       const values = flattenRecord(r)
-      const st: Stamp = { c: 0, id: this.clientId }
       const stamps: Record<string, Stamp> = {}
-      for (const k of Object.keys(values)) stamps[k] = st
+      for (const k in values) stamps[k] = st
       this.states.set(r.id, { values, stamps, create: st })
     }
   }
@@ -236,32 +244,61 @@ export class SyncDoc {
   fromLocalDiff(diff: RecordsDiff): SyncOp[] {
     const ops: SyncOp[] = []
     for (const id in diff.added) {
+      if (id === '__proto__') continue
       const rec = diff.added[id]! as AnyRecord
       const stamp = this.tick()
       const values = flattenRecord(rec)
       const fields: Record<string, [unknown, Stamp]> = {}
       const prev = this.states.get(id)
-      // Clear fields that no longer exist.
-      if (prev) for (const k of Object.keys(prev.values)) if (!(k in values)) values[k] = null
-      for (const [k, v] of Object.entries(values)) fields[k] = [v, stamp]
-      const op: SyncOp = { t: 'put', id, create: stamp, fields }
-      this.applyOp(op)
-      ops.push(op)
+      if (prev) {
+        // Known id (deleted, or created before): clear fields that no longer exist and merge like any op.
+        for (const k in prev.values) if (!hasOwn(values, k)) values[k] = null
+        for (const k in values) fields[k] = [values[k], stamp]
+        this.applyOp({ t: 'put', id, create: stamp, fields })
+      } else {
+        // New id, the common case: store it directly (same result as merging the op into an empty state).
+        const stamps: Record<string, Stamp> = {}
+        const stored: Flat = {}
+        for (const k in values) {
+          const v = values[k]
+          fields[k] = [v, stamp]
+          if (!validField(k) || (v && typeof v === 'object' && !isShallow(v))) continue
+          stamps[k] = stamp
+          stored[k] = v
+        }
+        this.states.set(id, { values: stored, stamps, create: stamp })
+      }
+      ops.push({ t: 'put', id, create: stamp, fields })
     }
     for (const id in diff.updated) {
+      if (id === '__proto__') continue
       const [from, to] = diff.updated[id]! as [AnyRecord, AnyRecord]
       const a = flattenRecord(from)
       const b = flattenRecord(to)
       const stamp = this.tick()
       const fields: Record<string, [unknown, Stamp]> = {}
-      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-        if (!deepEqual(a[k], b[k])) fields[k] = [b[k] === undefined ? null : b[k], stamp]
+      let count = 0
+      for (const k in a) {
+        if (!hasOwn(a, k)) continue
+        const bv = hasOwn(b, k) ? b[k] : undefined
+        if (a[k] !== bv && !deepEqual(a[k], bv)) {
+          fields[k] = [bv === undefined ? null : bv, stamp]
+          count++
+        }
       }
-      if (!Object.keys(fields).length) continue
+      for (const k in b) {
+        if (!hasOwn(b, k) || hasOwn(a, k)) continue
+        const bv = b[k]
+        if (bv !== undefined) {
+          fields[k] = [bv, stamp]
+          count++
+        }
+      }
+      if (!count) continue
       // Unknown to the replica (e.g. created before sync started): send the full record.
       if (!this.states.get(id)?.create) {
         const all: Record<string, [unknown, Stamp]> = {}
-        for (const [k, v] of Object.entries(b)) all[k] = [v, stamp]
+        for (const k in b) all[k] = [b[k], stamp]
         const op: SyncOp = { t: 'put', id, create: stamp, fields: all }
         this.applyOp(op)
         ops.push(op)
@@ -303,15 +340,20 @@ export class SyncDoc {
         changed = true
       }
     }
-    for (const [k, f] of Object.entries(op.fields)) {
+    const opFields = op.fields
+    for (const k in opFields) {
+      if (!hasOwn(opFields, k)) continue
+      const f = opFields[k]
       // A value nested tens of thousands deep would make saving, syncing and comparing it overflow the stack, for every replica.
-      if (!validField(k) || !Array.isArray(f) || !validStamp(f[1]) || !isShallow(f[0])) continue
+      if (!validField(k) || !Array.isArray(f) || !validStamp(f[1])) continue
+      const val = f[0]
+      if (val && typeof val === 'object' && !isShallow(val)) continue
       const s = f[1]
       this.observe(s)
       const cur = hasOwn(st.stamps, k) ? st.stamps[k] : undefined
-      if (stampGreater(s, cur) || (cur && s.c === cur.c && s.id === cur.id && valueWins(f[0], st.values[k]))) {
+      if (stampGreater(s, cur) || (cur && s.c === cur.c && s.id === cur.id && valueWins(val, st.values[k]))) {
         st.stamps[k] = s
-        st.values[k] = f[0]
+        st.values[k] = val
         changed = true
       }
     }
@@ -333,7 +375,10 @@ export class SyncDoc {
   applyRemote(ops: SyncOp[]): { put: AnyRecord[]; remove: string[] } {
     const touched = new Set<string>()
     if (!Array.isArray(ops)) return { put: [], remove: [] }
-    for (const op of ops) if (this.applyOp(op)) touched.add(op.id)
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i]!
+      if (this.applyOp(op)) touched.add(op.id)
+    }
     return this.materialize(touched)
   }
 
@@ -343,7 +388,7 @@ export class SyncDoc {
     for (const id of ids) {
       const st = this.states.get(id)
       if (!st) continue
-      if (this.isAlive(id)) put.push(unflattenRecord(id, st.values))
+      if (isStateAlive(st)) put.push(unflattenRecord(id, st.values))
       else remove.push(id)
     }
     return { put, remove }
@@ -352,7 +397,7 @@ export class SyncDoc {
   /** Every live record (used to build the store for a late joiner). */
   getRecords(): AnyRecord[] {
     const out: AnyRecord[] = []
-    for (const [id, st] of this.states) if (this.isAlive(id)) out.push(unflattenRecord(id, st.values))
+    for (const [id, st] of this.states) if (isStateAlive(st)) out.push(unflattenRecord(id, st.values))
     return out
   }
 

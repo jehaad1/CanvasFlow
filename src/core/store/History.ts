@@ -148,7 +148,7 @@ export class History<R extends BaseRecord = BaseRecord> {
   record(diff: RecordsDiff<R>) {
     if (this.ignoreDepth > 0 || isDiffEmpty(diff)) return
     if (this.open) {
-      squashInto(this.open.entry.diff, cloneDiff(diff))
+      squashInto(this.open.entry.diff, diff)
       // A new change ends the redo line now, not when the step closes: a gesture can stay open (a line being placed) while
       // the document changes, and redoing a step recorded against the old document would restore stale indexes and parents.
       if (this.redos.length) {

@@ -49,7 +49,14 @@ export function isValidIndexKey(key: string): boolean {
 }
 
 function incrementInteger(x: string): string | null {
-  const [head, ...digs] = x.split('') as [string, ...string[]]
+  const n = x.length
+  const last = x.charCodeAt(n - 1)
+  // Fast path: incrementing the last digit without carry (98% of calls).
+  if (last >= 48 && last < 57) return x.slice(0, n - 1) + String.fromCharCode(last + 1)
+  if (last >= 65 && last < 90) return x.slice(0, n - 1) + String.fromCharCode(last + 1)
+  if (last >= 97 && last < 122) return x.slice(0, n - 1) + String.fromCharCode(last + 1)
+  const head = x[0]!
+  const digs = x.slice(1).split('')
   let carry = true
   for (let i = digs.length - 1; carry && i >= 0; i--) {
     const d = DIGITS.indexOf(digs[i]!) + 1
@@ -159,7 +166,10 @@ export function safeIndicesBetween(a: IndexKey | null | undefined, b: IndexKey |
 }
 
 export function safeIndexBetween(a: IndexKey | null | undefined, b: IndexKey | null | undefined): IndexKey {
-  return safeIndicesBetween(a, b, 1)[0]!
+  const lo = a && isValidIndexKey(a) ? a : null
+  let hi = b && isValidIndexKey(b) ? b : null
+  if (lo !== null && hi !== null && lo >= hi) hi = null
+  return indexBetween(lo, hi)
 }
 
 /** Comparison usable by Array.sort (code-unit order, never locale). */

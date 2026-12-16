@@ -1,6 +1,8 @@
 import type { AnyRecord, BaseRecord } from './records'
 import type { RecordsDiff } from './diff'
-import { emptyDiff, isDiffEmpty, squashInto, rebaseUpdate, deepEqual } from './diff'
+import { emptyDiff, isDiffEmpty, rebaseUpdate, deepEqual, addInto, updateInto, removeInto } from './diff'
+
+const EMPTY_HANDLERS: readonly SideEffectHandlers<any>[] = []
 
 /** Who caused a change. Only `user` changes enter history and get broadcast to peers. */
 export type ChangeSource = 'user' | 'remote' | 'system'
@@ -176,53 +178,49 @@ export class Store<R extends BaseRecord = AnyRecord> {
     }
   }
 
-  private record(diff: RecordsDiff<R>) {
-    if (this.pending) squashInto(this.pending, diff)
-  }
-
-  private handlers(typeName: string) {
-    return this.sideEffectsEnabled ? (this.sideEffects.get(typeName) ?? []) : []
+  private handlers(typeName: string): readonly SideEffectHandlers<R>[] {
+    return this.sideEffectsEnabled ? (this.sideEffects.get(typeName) ?? EMPTY_HANDLERS) : EMPTY_HANDLERS
   }
 
   private setRaw(rec: R) {
     const prev = this.records.get(rec.id)
     if (prev && prev.typeName !== rec.typeName) this.byType.get(prev.typeName)?.delete(rec.id)
     this.records.set(rec.id, rec)
-    this.ofType(rec.typeName).set(rec.id, rec)
-    this.onRecord?.(prev, rec)
+    let byType = this.byType.get(rec.typeName)
+    if (!byType) this.byType.set(rec.typeName, (byType = new Map()))
+    byType.set(rec.id, rec)
+    if (this.onRecord) this.onRecord(prev, rec)
   }
 
   private deleteRaw(rec: R) {
     this.records.delete(rec.id)
     this.byType.get(rec.typeName)?.delete(rec.id)
-    this.onRecord?.(rec, undefined)
+    if (this.onRecord) this.onRecord(rec, undefined)
   }
 
   /** Create or replace records. */
   put(records: R[], source?: ChangeSource): void {
+    if (!records.length) return
     this.transact(() => {
       const src = this.pendingSource
-      for (let rec of records) {
+      for (let i = 0; i < records.length; i++) {
+        let rec = records[i]!
         // Diffs are keyed by id in plain objects: `__proto__` would swap the object's prototype for the record instead of adding one.
         if (rec.id === '__proto__') continue
         const prev = this.records.get(rec.id)
         if (prev) {
           if (prev === rec) continue
           for (const h of this.handlers(rec.typeName)) if (h.beforeChange) rec = h.beforeChange(prev, rec, src)
-          if (deepEqual(prev, rec)) continue
+          if (prev === rec || deepEqual(prev, rec)) continue
           rec = Object.freeze(rec) as R
           this.setRaw(rec)
-          const d = emptyDiff<R>()
-          d.updated[rec.id] = [prev, rec]
-          this.record(d)
+          if (this.pending) updateInto(this.pending, rec.id, prev, rec)
           for (const h of this.handlers(rec.typeName)) h.afterChange?.(prev, rec, src)
         } else {
           for (const h of this.handlers(rec.typeName)) if (h.beforeCreate) rec = h.beforeCreate(rec, src)
           rec = Object.freeze(rec) as R
           this.setRaw(rec)
-          const d = emptyDiff<R>()
-          d.added[rec.id] = rec
-          this.record(d)
+          if (this.pending) addInto(this.pending, rec.id, rec)
           for (const h of this.handlers(rec.typeName)) h.afterCreate?.(rec, src)
         }
       }
@@ -250,9 +248,7 @@ export class Store<R extends BaseRecord = AnyRecord> {
         // A side effect may already have removed it.
         if (!this.records.has(id)) continue
         this.deleteRaw(rec)
-        const d = emptyDiff<R>()
-        d.removed[id] = rec
-        this.record(d)
+        if (this.pending) removeInto(this.pending, id, rec)
         for (const h of this.handlers(rec.typeName)) h.afterDelete?.(rec, src)
       }
     }, source ?? this.currentSource)
@@ -266,20 +262,32 @@ export class Store<R extends BaseRecord = AnyRecord> {
     const run = () =>
       this.transact(() => {
         const toPut: R[] = []
-        for (const id in diff.added) toPut.push(diff.added[id]!)
+        let firstType: string | undefined
+        let mixedTypes = false
+        const pushPut = (r: R) => {
+          if (firstType === undefined) firstType = r.typeName
+          else if (!mixedTypes && r.typeName !== firstType) mixedTypes = true
+          toPut.push(r)
+        }
+        for (const id in diff.added) pushPut(diff.added[id]!)
         for (const id in diff.updated) {
           const [from, to] = diff.updated[id]!
           const current = this.records.get(id)
           if (!current) {
-            if (!opts.rebase) toPut.push(to)
+            if (!opts.rebase) pushPut(to)
             continue
           }
-          toPut.push(opts.rebase ? rebaseUpdate(current, from, to) : to)
+          pushPut(opts.rebase ? rebaseUpdate(current, from, to) : to)
         }
         // Keep deterministic order: parents (pages) before children.
-        toPut.sort((a, b) => typeOrder(a.typeName) - typeOrder(b.typeName))
-        this.put(toPut)
-        this.remove(Object.keys(diff.removed))
+        if (mixedTypes) toPut.sort((a, b) => typeOrder(a.typeName) - typeOrder(b.typeName))
+        if (toPut.length) this.put(toPut)
+        let hasRemoved = false
+        for (const _ in diff.removed) {
+          hasRemoved = true
+          break
+        }
+        if (hasRemoved) this.remove(Object.keys(diff.removed))
       }, opts.source ?? 'user')
     if (opts.runSideEffects) run()
     else this.withoutSideEffects(run)
@@ -289,8 +297,13 @@ export class Store<R extends BaseRecord = AnyRecord> {
   load(records: R[], source: ChangeSource = 'system') {
     this.withoutSideEffects(() =>
       this.transact(() => {
-        const keep = new Set(records.map((r) => r.id))
-        this.remove(Array.from(this.records.keys()).filter((id) => !keep.has(id)))
+        if (this.records.size) {
+          const keep = new Set<string>()
+          for (let i = 0; i < records.length; i++) keep.add(records[i]!.id)
+          const toRemove: string[] = []
+          for (const id of this.records.keys()) if (!keep.has(id)) toRemove.push(id)
+          if (toRemove.length) this.remove(toRemove)
+        }
         this.put(records)
       }, source),
     )

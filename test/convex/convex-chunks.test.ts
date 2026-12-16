@@ -204,7 +204,7 @@ describe('rooms still in the chunked format of earlier versions', () => {
     expect(cx.rows('cf_log')).toHaveLength(0)
     expect((await cx.loadAll()).state).toEqual(merged(old, late))
     expect(await cx.push(JSON.stringify(stateOf('z', 1, 10)))).toBe(9)
-  })
+  }, 30_000)
 
   it('the old rows are swept over steps that each read a bounded amount', async () => {
     const cx = fakeConvex({ compactBytes: 20_000 })

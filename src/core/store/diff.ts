@@ -20,35 +20,42 @@ export function isDiffEmpty(d: RecordsDiff): boolean {
 /** Diffs are plain objects keyed by record id: an id such as `constructor` must not read as a record that is already in them. */
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 
+/** Fold one added record into `into` (mutates `into`). */
+export function addInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R) {
+  if (own(into.removed, id)) {
+    const was = into.removed[id]!
+    delete into.removed[id]
+    if (was !== rec) into.updated[id] = [was, rec]
+  } else into.added[id] = rec
+}
+
+/** Fold one updated record into `into` (mutates `into`). */
+export function updateInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, from: R, to: R) {
+  if (own(into.added, id)) into.added[id] = to
+  else if (own(into.updated, id)) {
+    const orig = into.updated[id]![0]
+    if (orig === to) delete into.updated[id]
+    else into.updated[id] = [orig, to]
+  } else into.updated[id] = [from, to]
+}
+
+/** Fold one removed record into `into` (mutates `into`). */
+export function removeInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R) {
+  if (own(into.added, id)) delete into.added[id]
+  else if (own(into.updated, id)) {
+    into.removed[id] = into.updated[id]![0]
+    delete into.updated[id]
+  } else into.removed[id] = rec
+}
+
 /** Fold `next` into `into` (mutates `into`). The result is the net change of both, in order. */
 export function squashInto<R extends BaseRecord>(into: RecordsDiff<R>, next: RecordsDiff<R>): RecordsDiff<R> {
-  for (const id in next.added) {
-    const rec = next.added[id]!
-    if (own(into.removed, id)) {
-      const was = into.removed[id]!
-      delete into.removed[id]
-      if (was !== rec) into.updated[id] = [was, rec]
-    } else {
-      into.added[id] = rec
-    }
-  }
+  for (const id in next.added) addInto(into, id, next.added[id]!)
   for (const id in next.updated) {
-    const [from, to] = next.updated[id]!
-    if (own(into.added, id)) into.added[id] = to
-    else if (own(into.updated, id)) {
-      const orig = into.updated[id]![0]
-      if (orig === to) delete into.updated[id]
-      else into.updated[id] = [orig, to]
-    } else into.updated[id] = [from, to]
+    const u = next.updated[id]!
+    updateInto(into, id, u[0], u[1])
   }
-  for (const id in next.removed) {
-    const rec = next.removed[id]!
-    if (own(into.added, id)) delete into.added[id]
-    else if (own(into.updated, id)) {
-      into.removed[id] = into.updated[id]![0]
-      delete into.updated[id]
-    } else into.removed[id] = rec
-  }
+  for (const id in next.removed) removeInto(into, id, next.removed[id]!)
   return into
 }
 
@@ -85,19 +92,23 @@ export function diffIds(d: RecordsDiff): Set<string> {
 export const MAX_VALUE_DEPTH = 64
 
 /**
- * Does a JSON-ish value nest at most `max` levels? Iterative, so a hostile value cannot overflow the stack of the check
- * itself. Values deeper than this would overflow `deepEqual`, `JSON.stringify` (saving, syncing) and clones later on.
+ * Does a JSON-ish value nest at most `max` levels? Depth is bounded by `max` (64), so recursion never
+ * overflows the stack and allocates nothing. Values deeper than this would overflow `deepEqual`,
+ * `JSON.stringify` (saving, syncing) and clones later on.
  */
 export function isShallow(value: unknown, max = MAX_VALUE_DEPTH): boolean {
   if (!value || typeof value !== 'object') return true
-  const stack: { v: object; d: number }[] = [{ v: value, d: 1 }]
-  while (stack.length) {
-    const { v, d } = stack.pop()!
-    if (d > max) return false
-    for (const k in v) {
-      const c = (v as Record<string, unknown>)[k]
-      if (c && typeof c === 'object') stack.push({ v: c, d: d + 1 })
+  if (max < 1) return false
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const c = value[i]
+      if (c && typeof c === 'object' && !isShallow(c, max - 1)) return false
     }
+    return true
+  }
+  for (const k in value) {
+    const c = (value as Record<string, unknown>)[k]
+    if (c && typeof c === 'object' && !isShallow(c, max - 1)) return false
   }
   return true
 }
@@ -113,11 +124,17 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     return true
   }
   if (Array.isArray(b)) return false
-  const ka = Object.keys(a as object)
-  const kb = Object.keys(b as object)
-  if (ka.length !== kb.length) return false
-  for (const k of ka) if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false
-  return true
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  let countA = 0
+  for (const k in ao) {
+    if (!own(ao, k)) continue
+    countA++
+    if (!own(bo, k) || !deepEqual(ao[k], bo[k])) return false
+  }
+  let countB = 0
+  for (const k in bo) if (own(bo, k)) countB++
+  return countA === countB
 }
 
 /**
@@ -126,27 +143,34 @@ export function deepEqual(a: unknown, b: unknown): boolean {
  * survive your undo.
  */
 export function rebaseUpdate<R extends BaseRecord>(current: R, from: R, to: R): R {
+  if (current === from) return to
   const out: Record<string, unknown> = { ...(current as unknown as Record<string, unknown>) }
   const f = from as unknown as Record<string, unknown>
   const t = to as unknown as Record<string, unknown>
-  const keys = new Set([...Object.keys(f), ...Object.keys(t)])
-  for (const k of keys) {
-    if (deepEqual(f[k], t[k])) continue
+  const applyKey = (k: string) => {
+    if (k === '__proto__') return
     const fv = f[k]
     const tv = t[k]
+    if (fv === tv || deepEqual(fv, tv)) return
     if ((k === 'props' || k === 'meta') && fv && tv && typeof fv === 'object' && typeof tv === 'object') {
+      const fObj = fv as Record<string, unknown>
+      const tObj = tv as Record<string, unknown>
       const merged: Record<string, unknown> = { ...((out[k] as object) ?? {}) }
-      const pk = new Set([...Object.keys(fv), ...Object.keys(tv)])
-      for (const p of pk) {
-        const a = (fv as Record<string, unknown>)[p]
-        const b = (tv as Record<string, unknown>)[p]
-        if (deepEqual(a, b)) continue
+      const applyProp = (p: string) => {
+        if (p === '__proto__') return
+        const a = fObj[p]
+        const b = tObj[p]
+        if (a === b || deepEqual(a, b)) return
         if (b === undefined) delete merged[p]
         else merged[p] = b
       }
+      for (const p in fObj) if (own(fObj, p)) applyProp(p)
+      for (const p in tObj) if (own(tObj, p) && !own(fObj, p)) applyProp(p)
       out[k] = merged
     } else if (tv === undefined) delete out[k]
     else out[k] = tv
   }
+  for (const k in f) if (own(f, k)) applyKey(k)
+  for (const k in t) if (own(t, k) && !own(f, k)) applyKey(k)
   return out as unknown as R
 }

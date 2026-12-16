@@ -4,6 +4,38 @@ All notable changes to CanvasFlow are listed here, newest first.
 
 ## Unreleased
 
+## 3.0.1 (2026-12-16)
+
+A patch release: bug fixes and faster store, history and sync paths. No API changes, no new features.
+
+### Fixed
+
+- `deepEqual` treated two objects with the same number of keys as equal when their key names differed but every value was
+  `undefined` (`{ a: undefined }` and `{ b: undefined }`). It now checks that both sides own the same keys, so such an update is
+  no longer dropped as a no-op.
+- Rebasing an update (undo and redo on top of collaborators' edits) skips a field named `__proto__` (possible in a record
+  parsed from JSON), so it can never replace the merged record's prototype.
+- A local record whose id is `__proto__` is skipped when building sync ops, as it already was everywhere else.
+
+### Faster
+
+Measured with `npm run bench` (5,000 shapes, same machine, back to back against 3.0.0):
+
+| Case | 3.0.0 | 3.0.1 |
+| --- | --- | --- |
+| create 5,000 shapes in one batch | 42.6 ms | 27.4 ms |
+| undo and redo a move of 5,000 shapes | 39.1 ms | 17.0 ms |
+| sync: encode 5,000 new records and merge them into a replica | 182.4 ms | 98.2 ms |
+| move 2,500 shapes joined by 2,500 bound arrows | 64.4 ms | 48.3 ms |
+| snapshot save and load | 30.2 ms | 24.3 ms |
+| select all and move 5,000 shapes | 22.6 ms | 18.6 ms |
+
+- The store folds each change straight into the open transaction instead of building a one-record diff per write.
+- History no longer copies every diff it folds into an open step.
+- `SyncDoc` stores newly created records directly instead of replaying them as ops, and flattens records without
+  allocating key/value pairs.
+- Fractional index keys increment without splitting the key into characters when no carry is needed.
+
 ## 3.0.0 (2026-11-12)
 
 This is the first public release of CanvasFlow. It's an SVG canvas and whiteboard engine with a headless core, a web host, a
