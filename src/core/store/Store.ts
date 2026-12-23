@@ -1,6 +1,6 @@
 import type { AnyRecord, BaseRecord } from './records'
 import type { RecordsDiff } from './diff'
-import { emptyDiff, isDiffEmpty, rebaseUpdate, deepEqual, addInto, updateInto, removeInto } from './diff'
+import { emptyDiff, rebaseUpdate, deepEqual, addInto, updateInto, removeInto } from './diff'
 
 const EMPTY_HANDLERS: readonly SideEffectHandlers<any>[] = []
 
@@ -41,6 +41,9 @@ export class Store<R extends BaseRecord = AnyRecord> {
   private listeners = new Set<StoreListener<R>>()
   private sideEffects = new Map<string, SideEffectHandlers<R>[]>()
   private pending: RecordsDiff<R> | null = null
+  /** How many records `pending` holds, and whether one of them was written more than once. @internal */
+  pendingSize = 0
+  private pendingAgain = false
   private pendingSource: ChangeSource = 'user'
   private depth = 0
   /** Committed changes waiting for delivery, and whether a delivery loop is running. */
@@ -49,9 +52,10 @@ export class Store<R extends BaseRecord = AnyRecord> {
   /**
    * Called synchronously the moment a change commits, before it is queued for listeners. The editor records
    * history here: a change made by a listener is delivered late, after the caller's `history.ignore` or
-   * gesture scope has already closed, so history must look at its state at commit time.
+   * gesture scope has already closed, so history must look at its state at commit time. `again`: some record was written more than once,
+   * so the diff may hold an update that changes nothing.
    */
-  onCommit: ((change: StoreChange<R>) => void) | null = null
+  onCommit: ((change: StoreChange<R>, again: boolean) => void) | null = null
   /**
    * Called synchronously for every record written (`prev` and `next`) or removed (`next` undefined), also inside an open transaction and
    * with side effects off. An index over some records stays exact by following this instead of rebuilding when the store version moves.
@@ -115,6 +119,7 @@ export class Store<R extends BaseRecord = AnyRecord> {
     const outer = this.depth === 0
     if (outer) {
       this.pending = emptyDiff<R>()
+      this.pendingAgain = false
       this.pendingSource = source
     }
     this.depth++
@@ -148,12 +153,14 @@ export class Store<R extends BaseRecord = AnyRecord> {
   private flush() {
     const diff = this.pending
     const source = this.pendingSource
+    const size = this.pendingSize
     this.pending = null
-    if (!diff || isDiffEmpty(diff)) return
+    this.pendingSize = 0
+    if (!diff || !size) return
     const change = { diff, source, version: ++this.version }
     if (this.onCommit) {
       try {
-        this.onCommit(change)
+        this.onCommit(change, this.pendingAgain)
       } catch (err) {
         console.error('[canvasflow] store commit hook threw', err)
       }
@@ -182,8 +189,13 @@ export class Store<R extends BaseRecord = AnyRecord> {
     return this.sideEffectsEnabled ? (this.sideEffects.get(typeName) ?? EMPTY_HANDLERS) : EMPTY_HANDLERS
   }
 
-  private setRaw(rec: R) {
-    const prev = this.records.get(rec.id)
+  /** Count what folding a write into the open transaction did to its diff. */
+  private folded(grew: number) {
+    this.pendingSize += grew
+    if (grew < 1) this.pendingAgain = true
+  }
+
+  private setRaw(rec: R, prev: R | undefined) {
     if (prev && prev.typeName !== rec.typeName) this.byType.get(prev.typeName)?.delete(rec.id)
     this.records.set(rec.id, rec)
     let byType = this.byType.get(rec.typeName)
@@ -213,14 +225,14 @@ export class Store<R extends BaseRecord = AnyRecord> {
           for (const h of this.handlers(rec.typeName)) if (h.beforeChange) rec = h.beforeChange(prev, rec, src)
           if (prev === rec || deepEqual(prev, rec)) continue
           rec = Object.freeze(rec) as R
-          this.setRaw(rec)
-          if (this.pending) updateInto(this.pending, rec.id, prev, rec)
+          this.setRaw(rec, prev)
+          if (this.pending) this.folded(updateInto(this.pending, rec.id, prev, rec))
           for (const h of this.handlers(rec.typeName)) h.afterChange?.(prev, rec, src)
         } else {
           for (const h of this.handlers(rec.typeName)) if (h.beforeCreate) rec = h.beforeCreate(rec, src)
           rec = Object.freeze(rec) as R
-          this.setRaw(rec)
-          if (this.pending) addInto(this.pending, rec.id, rec)
+          this.setRaw(rec, this.records.get(rec.id))
+          if (this.pending) this.folded(addInto(this.pending, rec.id, rec))
           for (const h of this.handlers(rec.typeName)) h.afterCreate?.(rec, src)
         }
       }
@@ -248,7 +260,7 @@ export class Store<R extends BaseRecord = AnyRecord> {
         // A side effect may already have removed it.
         if (!this.records.has(id)) continue
         this.deleteRaw(rec)
-        if (this.pending) removeInto(this.pending, id, rec)
+        if (this.pending) this.folded(removeInto(this.pending, id, rec))
         for (const h of this.handlers(rec.typeName)) h.afterDelete?.(rec, src)
       }
     }, source ?? this.currentSource)

@@ -1,4 +1,5 @@
 import type { Editor } from '../editor/Editor'
+import { polylineToPath } from '../geometry/path'
 import type { Geometry } from '../geometry/Geometry'
 import type { BoxLike, SelectionHandle } from '../math/box'
 import type { VecLike } from '../math/vec'
@@ -106,13 +107,7 @@ export abstract class ShapeUtil<S extends ShapeRecord = ShapeRecord> {
   getIndicatorPath(shape: S): string | null {
     const geo = this.getGeometry(shape)
     const pts = geo.outlines.length ? geo.outlines : [geo]
-    return pts
-      .map((g) =>
-        g.vertices.length
-          ? `M${g.vertices.map((p) => `${round(p.x)},${round(p.y)}`).join('L')}${g.isClosed ? 'Z' : ''}`
-          : '',
-      )
-      .join('')
+    return pts.map((g) => polylineToPath(g.vertices, g.isClosed)).join('')
   }
 
   canResize(_shape: S): boolean {
@@ -209,8 +204,4 @@ export function nameFromText(text: string | undefined, fallback: string, max = 6
   if (!flat) return fallback
   const chars = Array.from(flat)
   return chars.length > max ? chars.slice(0, max).join('') : flat
-}
-
-function round(n: number) {
-  return Math.round(n * 100) / 100
 }

@@ -23,6 +23,8 @@ function clone<T>(v: T): T {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
 
 /**
  * Fresh ids for shapes, groups and bindings so content can be inserted any number of times.
@@ -51,7 +53,6 @@ export function remapContent(content: CanvasFlowContent, pageId: string): { shap
       })
     if (!isObject(c.props)) c.props = {}
     // Geometry and flags arrive from outside: a string x would turn `x + dx` into text, NaN would poison bounds.
-    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
     c.x = num(c.x, 0)
     c.y = num(c.y, 0)
     c.rotation = num(c.rotation, 0)
@@ -63,15 +64,20 @@ export function remapContent(content: CanvasFlowContent, pageId: string): { shap
   })
   // A shape that is (indirectly) its own parent would never be reachable from the page; hang it on the page.
   const byId = new Map(shapes.map((s) => [s.id, s]))
+  const order = new Map(shapes.map((s, i) => [s, i]))
+  // The walk each shape was last seen on: one that meets an earlier walk ends there, so a deep nest is walked once, not once per shape.
+  const seen = new Map<ShapeRecord, ShapeRecord>()
   for (const s of shapes) {
-    let cur = byId.get(s.parentId)
-    for (let n = 0; cur && n <= shapes.length; n++) {
-      if (cur === s) {
-        s.parentId = pageId
-        break
-      }
+    let cur: ShapeRecord | undefined = s
+    while (cur && !seen.has(cur)) {
+      seen.set(cur, s)
       cur = byId.get(cur.parentId)
     }
+    if (!cur || seen.get(cur) !== s) continue
+    // A loop: cut it at its first shape in the list.
+    let first = cur
+    for (let p = byId.get(cur.parentId)!; p !== cur; p = byId.get(p.parentId)!) if (order.get(p)! < order.get(first)!) first = p
+    first.parentId = pageId
   }
   const bindings = (Array.isArray(content.bindings) ? content.bindings : [])
     .filter(
@@ -84,8 +90,7 @@ export function remapContent(content: CanvasFlowContent, pageId: string): { shap
       if (c.type === 'arrow') {
         const p = c.props as Record<string, unknown>
         const a = isObject(p.anchor) ? p.anchor : {}
-        const ok = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0.5)
-        c.props = { ...p, anchor: { x: ok(a.x), y: ok(a.y) }, isPrecise: p.isPrecise === true }
+        c.props = { ...p, anchor: { x: num(a.x, 0.5), y: num(a.y, 0.5) }, isPrecise: p.isPrecise === true }
       }
       return { ...c, typeName: 'binding' as const, id: createId('binding'), fromId: ids.get(b.fromId)!, toId: ids.get(b.toId)!, meta: isObject(c.meta) ? c.meta : {} } as BindingRecord
     })
@@ -98,8 +103,6 @@ export function remapContent(content: CanvasFlowContent, pageId: string): { shap
  * and `meta` objects keep their identity, so render caches keyed on them still hit.
  */
 export function sanitizeShapeRecord(s: ShapeRecord): ShapeRecord {
-  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
-  const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
   return {
     ...s,
     type: str(s.type, '__invalid__'),
@@ -125,7 +128,6 @@ export function sanitizeShapeRecord(s: ShapeRecord): ShapeRecord {
  */
 export function sanitizeRemoteRecord(r: unknown): AnyRecord | null {
   if (!isObject(r) || typeof r.id !== 'string' || !r.id || typeof r.typeName !== 'string' || !r.typeName) return null
-  const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
   const obj = (v: unknown) => (isObject(v) ? v : {})
   const same = (out: Record<string, unknown>) => Object.keys(out).every((k) => out[k] === r[k]) ? (r as unknown as AnyRecord) : (out as unknown as AnyRecord)
   switch (r.typeName) {

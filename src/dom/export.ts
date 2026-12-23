@@ -45,6 +45,74 @@ const EXPORT_IMAGES_TOTAL_MAX = 96 * 1024 * 1024
 const EXPORT_IMAGES_TIMEOUT = 15_000
 const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&')
 
+/** What the finished pictures (or fonts) of one export leave for the others, and the bodies still coming in. */
+interface Room {
+  left: number
+  open: Set<{ size: number }>
+}
+
+/**
+ * The body of a response, given up on as soon as it passes `max` or what `room` has left: a server that does not name the length may
+ * never stop sending. Only a finished body takes room, so one that is refused costs no other its place. What the unfinished ones hold
+ * together is bounded by waiting, not by refusing: past the limit only the biggest reads on, until it is done or too big.
+ */
+async function readBody(res: Response, max: number, room: Room, signal?: AbortSignal): Promise<Blob | null> {
+  const fits = (n: number) => n <= max && n <= room.left
+  const declared = Number(res.headers?.get('content-length'))
+  if (declared && !fits(declared)) return null
+  const reader = res.body?.getReader?.()
+  let blob: Blob
+  if (!reader) blob = await res.blob()
+  else {
+    const me = { size: 0 }
+    const parts: BlobPart[] = []
+    const mustWait = () => {
+      let held = 0
+      let top: typeof me | undefined
+      for (const b of room.open) {
+        held += b.size
+        if (!top || b.size > top.size) top = b
+      }
+      return held > EXPORT_IMAGES_TOTAL_MAX && top !== me && !signal?.aborted
+    }
+    room.open.add(me)
+    try {
+      for (;;) {
+        while (mustWait()) await new Promise((r) => setTimeout(r, 10))
+        const { done, value } = await reader.read()
+        if (done) break
+        parts.push(value as BlobPart)
+        me.size += value.byteLength
+        if (!fits(me.size)) {
+          reader.cancel().catch(() => {})
+          return null
+        }
+      }
+    } finally {
+      room.open.delete(me)
+    }
+    blob = new Blob(parts, { type: res.headers.get('content-type') ?? '' })
+  }
+  if (!fits(blob.size)) return null
+  room.left -= blob.size
+  return blob
+}
+
+/** A signal that aborts after `ms`, or when `end` is called because whatever is still loading is of no use any more. */
+function deadline(ms: number) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : undefined
+  const timer = setTimeout(() => ctl?.abort(), ms)
+  const signal = ctl?.signal
+  return {
+    signal,
+    passed: new Promise<void>((resolve) => signal?.addEventListener?.('abort', () => resolve())),
+    end() {
+      clearTimeout(timer)
+      ctl?.abort()
+    },
+  }
+}
+
 export interface InlineImagesOptions {
   /** Give up on the pictures still loading after this long (default 15 000 ms); the ones read by then are kept. */
   timeoutMs?: number
@@ -64,12 +132,8 @@ export async function inlineImages(svg: string, options: InlineImagesOptions = {
   for (const m of svg.matchAll(/<image href="([^"]*)"/g)) if (m[1] && !/^data:/i.test(m[1]) && isSafeUrl(unesc(m[1]), true)) hrefs.add(m[1])
   if (!hrefs.size || typeof fetch !== 'function') return svg
   const read = new Map<string, string>()
-  const maxTotal = options.maxTotalBytes ?? EXPORT_IMAGES_TOTAL_MAX
-  const ctl = typeof AbortController === 'function' ? new AbortController() : undefined
-  const signal = ctl?.signal
-  const timer = setTimeout(() => ctl?.abort(), options.timeoutMs ?? EXPORT_IMAGES_TIMEOUT)
-  const stop = new Promise<void>((resolve) => signal?.addEventListener?.('abort', () => resolve()))
-  let total = 0
+  const room: Room = { left: options.maxTotalBytes ?? EXPORT_IMAGES_TOTAL_MAX, open: new Set() }
+  const { signal, passed, end } = deadline(options.timeoutMs ?? EXPORT_IMAGES_TIMEOUT)
   try {
     await Promise.race([
       Promise.all(
@@ -77,11 +141,8 @@ export async function inlineImages(svg: string, options: InlineImagesOptions = {
           try {
             const res = await fetch(unesc(attr), { signal })
             if (!res.ok) return
-            const declared = Number(res.headers?.get('content-length'))
-            if (declared > EXPORT_IMAGE_BYTES_MAX || total + (declared || 0) > maxTotal) return
-            const blob = await res.blob()
-            if (blob.size > EXPORT_IMAGE_BYTES_MAX || total + blob.size > maxTotal) return
-            total += blob.size
+            const blob = await readBody(res, EXPORT_IMAGE_BYTES_MAX, room, signal)
+            if (!blob) return
             // A server that does not name the type (a storage bucket) still sends an image: the browser sniffs the bytes.
             const named = blob.type.split(';')[0]!.trim().toLowerCase()
             const type = /^image\/[a-z0-9.+-]+$/.test(named) ? named : 'image/png'
@@ -93,12 +154,10 @@ export async function inlineImages(svg: string, options: InlineImagesOptions = {
           }
         }),
       ),
-      stop,
+      passed,
     ])
   } finally {
-    clearTimeout(timer)
-    // Whatever is still loading is of no use now.
-    ctl?.abort()
+    end()
   }
   return svg.replace(/<image href="([^"]*)"/g, (whole, attr: string) => (read.has(attr) ? `<image href="${read.get(attr)}"` : whole))
 }
@@ -160,7 +219,7 @@ function coversText(range: string, points: Set<number>): boolean {
 }
 
 /** The `@font-face` rules of a document's style sheets, however nested; a sheet the page may not read is fetched when it is CORS-enabled. */
-async function collectFaces(doc: Document, signal: AbortSignal): Promise<FaceDecl[]> {
+async function collectFaces(doc: Document, signal?: AbortSignal): Promise<FaceDecl[]> {
   const faces: FaceDecl[] = []
   const win = doc.defaultView
   const seen = new Set<unknown>()
@@ -199,7 +258,7 @@ async function collectFaces(doc: Document, signal: AbortSignal): Promise<FaceDec
 }
 
 /** `@font-face` blocks out of CSS text (a sheet whose rules cannot be read). */
-async function readRemoteSheet(href: string, signal: AbortSignal): Promise<FaceDecl[]> {
+async function readRemoteSheet(href: string, signal?: AbortSignal): Promise<FaceDecl[]> {
   try {
     const res = await fetch(href, { signal })
     if (!res.ok) return []
@@ -252,20 +311,16 @@ export async function inlineFonts(svg: string, options: InlineFontsOptions = {})
   if (!families.size) return svg
   const points = textIn(svg)
   const maxFont = options.maxFontBytes ?? 3 * 1024 * 1024
-  const maxTotal = options.maxTotalBytes ?? 10 * 1024 * 1024
+  const room: Room = { left: options.maxTotalBytes ?? 10 * 1024 * 1024, open: new Set() }
   const maxFaces = options.maxFaces ?? 24
-  const ctl = typeof AbortController === 'function' ? new AbortController() : undefined
-  const signal = ctl?.signal ?? ({ aborted: false } as AbortSignal)
-  const timer = setTimeout(() => ctl?.abort(), options.timeoutMs ?? 4000)
+  const { signal, passed, end } = deadline(options.timeoutMs ?? 4000)
   const done: { order: number; css: string }[] = []
   try {
     let wanted: FaceDecl[] = []
     const gather = collectFaces(doc, signal).then((all) => {
       wanted = all.filter((f) => families.has(unquote(f.get('font-family')).toLowerCase()) && coversText(f.get('unicode-range'), points)).slice(0, maxFaces)
     })
-    const stop = new Promise<void>((resolve) => signal.addEventListener?.('abort', () => resolve()))
-    await Promise.race([gather, stop])
-    let total = 0
+    await Promise.race([gather, passed])
     const files = new Map<string, Promise<string | null>>()
     const load = (url: string, format: string): Promise<string | null> => {
       let p = files.get(url)
@@ -277,11 +332,8 @@ export async function inlineFonts(svg: string, options: InlineFontsOptions = {})
             if (/^data:/i.test(url)) return url.length <= maxFont * 1.4 && /^data:[a-z0-9/+.-]*(;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/=]*$/i.test(url) ? url : null
             const res = await fetch(url, { signal })
             if (!res.ok) return null
-            const declared = Number(res.headers.get('content-length'))
-            if (declared > maxFont) return null
-            const blob = await res.blob()
-            if (blob.size > maxFont || total + blob.size > maxTotal) return null
-            total += blob.size
+            const blob = await readBody(res, maxFont, room, signal)
+            if (!blob) return null
             const data = await readAsDataUrl(new Blob([blob], { type: mime }))
             return `data:${mime};base64,${data.slice(data.indexOf(',') + 1)}`
           } catch {
@@ -305,13 +357,11 @@ export async function inlineFonts(svg: string, options: InlineFontsOptions = {})
         return
       }
     })
-    await Promise.race([Promise.all(work), stop])
+    await Promise.race([Promise.all(work), passed])
   } catch {
     // Best effort: what was read stays.
   } finally {
-    clearTimeout(timer)
-    // Whatever is still loading is of no use now.
-    ctl?.abort()
+    end()
   }
   if (!done.length) return svg
   const css = done.sort((a, b) => a.order - b.order).map((d) => d.css).join('')

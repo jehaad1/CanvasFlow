@@ -1,3 +1,4 @@
+import { own } from './utils/own'
 import type { CanvasFlowPlugin, Editor } from './editor/Editor'
 import type { CanvasFlowSnapshot } from './editor/migrations'
 import type { InstanceState } from './editor/types'
@@ -131,8 +132,7 @@ export function sanitizeSession(editor: Editor, stored: Record<string, unknown>)
   }
   const out: Record<string, unknown> = {}
   for (const k of Object.keys(stored)) {
-    const own = (o: object) => Object.prototype.hasOwnProperty.call(o, k)
-    const v = own(SESSION_ENUMS) ? (SESSION_ENUMS[k]!.includes(stored[k]) ? stored[k] : undefined) : own(checks) ? checks[k]!(stored[k]) : undefined
+    const v = own(SESSION_ENUMS, k) ? (SESSION_ENUMS[k]!.includes(stored[k]) ? stored[k] : undefined) : own(checks, k) ? checks[k]!(stored[k]) : undefined
     if (v !== undefined) out[k] = v
   }
   return out as Partial<InstanceState>
@@ -221,7 +221,12 @@ export function persistencePlugin(opts: PersistenceOptions): CanvasFlowPlugin & 
       let unsubscribe: (() => void) | null = null
       const conflictKey = `${docKey}:conflict`
       // The document goes to its own key, unless a conflict is open: then to the side copy, so the other tab's version stays.
-      const targetKey = () => (conflict ? conflictKey : docKey)
+      const toSave = (): [key: string, text: string] => {
+        const text = JSON.stringify(editor.getSnapshot())
+        if (conflict) return [conflictKey, text]
+        lastRaw = text
+        return [docKey, text]
+      }
 
       const serializeSession = () => {
         const s = editor.state
@@ -242,10 +247,7 @@ export function persistencePlugin(opts: PersistenceOptions): CanvasFlowPlugin & 
           // Yield first so `saving` is assigned before any (synchronous) storage error.
           await Promise.resolve()
           try {
-            const text = JSON.stringify(editor.getSnapshot())
-            const key = targetKey()
-            if (key === docKey) lastRaw = text
-            await opts.storage.set(key, text)
+            await opts.storage.set(...toSave())
             lastSaved = Date.now()
             setStatus('saved')
           } catch (err) {
@@ -302,12 +304,7 @@ export function persistencePlugin(opts: PersistenceOptions): CanvasFlowPlugin & 
           // best effort
         }
         try {
-          if (dirty) {
-            const text = JSON.stringify(editor.getSnapshot())
-            const key = targetKey()
-            if (key === docKey) lastRaw = text
-            opts.storage.setSync?.(key, text)
-          }
+          if (dirty) opts.storage.setSync?.(...toSave())
         } catch {
           // best effort
         }
@@ -479,7 +476,7 @@ export function persistencePlugin(opts: PersistenceOptions): CanvasFlowPlugin & 
             if (stored && typeof stored === 'object') {
               // Only the keys this plugin manages, each checked against the type it expects.
               const pick: Record<string, unknown> = {}
-              for (const k of keys) if (Object.prototype.hasOwnProperty.call(stored, k)) pick[k] = (stored as Record<string, unknown>)[k]
+              for (const k of keys) if (own(stored, k)) pick[k] = (stored as Record<string, unknown>)[k]
               editor.updateState(sanitizeSession(editor, pick))
             }
           }

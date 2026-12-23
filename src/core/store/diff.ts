@@ -1,3 +1,4 @@
+import { own } from '../utils/own'
 import type { BaseRecord } from './records'
 
 export interface RecordsDiff<R extends BaseRecord = BaseRecord> {
@@ -17,35 +18,48 @@ export function isDiffEmpty(d: RecordsDiff): boolean {
   return true
 }
 
-/** Diffs are plain objects keyed by record id: an id such as `constructor` must not read as a record that is already in them. */
-const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
-
-/** Fold one added record into `into` (mutates `into`). */
-export function addInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R) {
+/** Fold one added record into `into` (mutates `into`). Like the two below, returns how many records the diff grew by: 1, 0 or -1. */
+export function addInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R): number {
   if (own(into.removed, id)) {
     const was = into.removed[id]!
     delete into.removed[id]
-    if (was !== rec) into.updated[id] = [was, rec]
-  } else into.added[id] = rec
+    if (was === rec) return -1
+    into.updated[id] = [was, rec]
+    return 0
+  }
+  const grew = own(into.added, id) ? 0 : 1
+  into.added[id] = rec
+  return grew
 }
 
 /** Fold one updated record into `into` (mutates `into`). */
-export function updateInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, from: R, to: R) {
+export function updateInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, from: R, to: R): number {
   if (own(into.added, id)) into.added[id] = to
   else if (own(into.updated, id)) {
     const orig = into.updated[id]![0]
-    if (orig === to) delete into.updated[id]
-    else into.updated[id] = [orig, to]
-  } else into.updated[id] = [from, to]
+    if (orig === to) {
+      delete into.updated[id]
+      return -1
+    }
+    into.updated[id] = [orig, to]
+  } else {
+    into.updated[id] = [from, to]
+    return 1
+  }
+  return 0
 }
 
 /** Fold one removed record into `into` (mutates `into`). */
-export function removeInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R) {
-  if (own(into.added, id)) delete into.added[id]
-  else if (own(into.updated, id)) {
-    into.removed[id] = into.updated[id]![0]
-    delete into.updated[id]
-  } else into.removed[id] = rec
+export function removeInto<R extends BaseRecord>(into: RecordsDiff<R>, id: string, rec: R): number {
+  if (own(into.added, id)) {
+    delete into.added[id]
+    return -1
+  }
+  const known = own(into.updated, id)
+  into.removed[id] = known ? into.updated[id]![0] : rec
+  if (!known) return 1
+  delete into.updated[id]
+  return 0
 }
 
 /** Fold `next` into `into` (mutates `into`). The result is the net change of both, in order. */

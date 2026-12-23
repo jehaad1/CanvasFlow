@@ -21,6 +21,8 @@ export type ImageShape = ShapeRecord<ImageProps, 'image'>
 
 export class ImageShapeUtil extends ShapeUtil<ImageShape> {
   static override type = 'image'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): ImageProps {
     return { assetId: '', w: 200, h: 150, radius: 0, url: '' }
@@ -90,6 +92,8 @@ const FRAME_RADIUS = 4
 
 export class FrameShapeUtil extends ShapeUtil<FrameShape> {
   static override type = 'frame'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): FrameProps {
     return { w: 320, h: 240, name: '', background: 'none' }
@@ -222,6 +226,8 @@ export function toEmbedUrl(url: string): string {
 
 export class EmbedShapeUtil extends ShapeUtil<EmbedShape> {
   static override type = 'embed'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): EmbedProps {
     return { url: '', w: 560, h: 315 }

@@ -129,7 +129,7 @@ const rendered = /* @__PURE__ */ new WeakMap<object, Editor>()
  */
 const owners = /* @__PURE__ */ new WeakMap<Editor, object>()
 
-const ShapeView = /* @__PURE__ */ memo(function ShapeView({ shape, editing, ctx, editor }: { shape: ShapeRecord; editing: boolean; ctx: NativePaintContext; editor: Editor }) {
+const ShapeView = /* @__PURE__ */ memo(function ShapeView({ shape, editing, ctx, editor }: { shape: ShapeRecord; editing: boolean; direction: string; ctx: NativePaintContext; editor: Editor }) {
   const node = editor.getRenderNode(shape, { isEditing: editing })
   const m = editor.getShapePageTransform(shape)
   return (
@@ -409,8 +409,16 @@ export const CanvasFlowView = forwardRef<CanvasFlowViewHandle, CanvasFlowViewPro
   }
 
   const editingId = editor.state.editingId
-  const shapes = editor.getCurrentPageRenderingShapes()
-  const vp = Box.expand(editor.getViewportPageBounds(), 300 / editor.zoom)
+  // The same shapes keep the same elements, so a camera move re-renders one group and none of the shapes in it.
+  const shapes = editor.getDrawnShapes(Box.expand(editor.getViewportPageBounds(), 300 / editor.zoom))
+  const drawn = useRef<{ shapes: ShapeRecord[]; with: unknown[]; views: ReactNode[] } | null>(null)
+  // Labels with no direction of their own follow the document's: a flip draws them again though no record changed.
+  const { direction } = editor.state
+  const drawnWith = [editor, ctx, editingId, direction]
+  const was = drawn.current
+  if (!was || was.shapes.length !== shapes.length || was.with.some((v, i) => v !== drawnWith[i]) || was.shapes.some((s, i) => s !== shapes[i])) {
+    drawn.current = { shapes, with: drawnWith, views: shapes.map((s) => <ShapeView key={s.id} shape={s} editing={s.id === editingId} direction={direction} ctx={ctx} editor={editor} />) }
+  }
   const cam = editor.camera
   const overlay = getOverlayNodes(editor, { coarse: true })
   const bg = resolveColor(theme, editor.getCurrentPage().background || 'background')
@@ -440,11 +448,7 @@ export const CanvasFlowView = forwardRef<CanvasFlowViewHandle, CanvasFlowViewPro
           {size.w > 0 && (
             <Svg width={size.w} height={size.h} pointerEvents="none">
               <G transform={`scale(${cam.z}) translate(${cam.x} ${cam.y})`}>
-                {shapes
-                  .filter((s) => !editor.isShapeHidden(s) && Box.collides(editor.getShapeVisualPageBounds(s)!, vp))
-                  .map((s) => (
-                    <ShapeView key={s.id} shape={s} editing={s.id === editingId} ctx={ctx} editor={editor} />
-                  ))}
+                {drawn.current!.views}
               </G>
               {overlay.map((n, i) => renderNode(n, ctx, `o${i}`))}
               <Defs>{[...ctx.patterns.values()]}</Defs>

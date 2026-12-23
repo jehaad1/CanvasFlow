@@ -28,6 +28,8 @@ export interface HistoryOptions {
 interface Open<R extends BaseRecord> {
   entry: HistoryEntry<R>
   depth: number
+  /** 0: no change yet. 1: one, known to change something. 2: more, which together may come to nothing. */
+  changes: 0 | 1 | 2
   /** The redo steps set aside when the first change landed in this step; they come back if the step is canceled or nets to nothing. */
   held?: HistoryEntry<R>[]
 }
@@ -103,6 +105,7 @@ export class History<R extends BaseRecord = BaseRecord> {
     const s = this.getState()
     this.open = {
       depth: 1,
+      changes: 0,
       entry: { label, diff: emptyDiff<R>(), before: s, after: s, time: this.now(), mergeKey },
     }
   }
@@ -112,18 +115,20 @@ export class History<R extends BaseRecord = BaseRecord> {
     if (!this.open) return
     this.open.depth--
     if (this.open.depth > 0) return
-    const { entry, held } = this.open
+    const { entry, held, changes } = this.open
     this.open = null
     // Squashing compares by identity (cheap per frame), so a drag that ends where it started with fresh
     // objects still holds an update; drop those once, here, so no no-op step lands on the undo stack.
-    const hadChanges = !isDiffEmpty(entry.diff)
-    dropNoopUpdates(entry.diff)
-    if (isDiffEmpty(entry.diff)) {
-      // Nothing changed after all (a drag that ended where it began): what was undone can still be redone.
-      if (held && !this.redos.length) this.redos = held
-      // `canUndo` was true while the step was open; tell listeners it no longer is.
-      if (hadChanges) this.emit()
-      return
+    if (changes !== 1) {
+      const hadChanges = !isDiffEmpty(entry.diff)
+      dropNoopUpdates(entry.diff)
+      if (isDiffEmpty(entry.diff)) {
+        // Nothing changed after all (a drag that ended where it began): what was undone can still be redone.
+        if (held && !this.redos.length) this.redos = held
+        // `canUndo` was true while the step was open; tell listeners it no longer is.
+        if (hadChanges) this.emit()
+        return
+      }
     }
     entry.after = this.getState()
     this.push(entry)
@@ -144,11 +149,15 @@ export class History<R extends BaseRecord = BaseRecord> {
     return !!this.open
   }
 
-  /** Feed a committed user diff. */
-  record(diff: RecordsDiff<R>) {
-    if (this.ignoreDepth > 0 || isDiffEmpty(diff)) return
+  /**
+   * Feed a committed user diff. It is copied: listeners get the same object after this, and what they do to it must not reach undo.
+   * The store passes `mayRepeat` false when it wrote no record twice, so the diff has something in it and nothing to clean up.
+   */
+  record(diff: RecordsDiff<R>, mayRepeat = true) {
+    if (this.ignoreDepth > 0 || (mayRepeat && isDiffEmpty(diff))) return
     if (this.open) {
       squashInto(this.open.entry.diff, diff)
+      this.open.changes = this.open.changes || mayRepeat ? 2 : 1
       // A new change ends the redo line now, not when the step closes: a gesture can stay open (a line being placed) while
       // the document changes, and redoing a step recorded against the old document would restore stale indexes and parents.
       if (this.redos.length) {

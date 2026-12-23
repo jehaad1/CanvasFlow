@@ -74,14 +74,12 @@ export function facingSide(editor: Editor, target: ShapeRecord, pagePoint: VecLi
 }
 
 /** Page positions of both arrow terminals given current bindings. */
-export function resolveArrowTerminals(editor: Editor, arrow: ArrowShape): { start: VecLike; end: VecLike } {
+export function resolveArrowTerminals(editor: Editor, arrow: ArrowShape, bindings = editor.getArrowBindings(arrow.id)): { start: VecLike; end: VecLike } {
   const M = editor.getShapePageTransform(arrow)
-  const bindings = editor.getArrowBindings(arrow.id)
-  const raw = {
+  const res = {
     start: Mat.applyToPoint(M, arrow.props.start),
     end: Mat.applyToPoint(M, arrow.props.end),
   }
-  const res = { ...raw }
   const targets: Partial<Record<'start' | 'end', ShapeRecord>> = {}
   for (const t of ['start', 'end'] as const) {
     const b = bindings[t]
@@ -112,14 +110,13 @@ export function resolveArrowTerminals(editor: Editor, arrow: ArrowShape): { star
       continue
     }
     const from = neighbor ?? (otherTarget && otherBinding && !otherBinding.props.isPrecise ? centerPage(editor, otherTarget) : res[other])
-    const aim = centerPage(editor, target)
     if (elbow) {
       // Leave from the side facing the other end (in the target's own frame, so a rotated target is left from its edge).
       const side = facingSide(editor, target, from)
       res[t] = Vec.add(side.point, Vec.mul(side.normal, gap))
       continue
     }
-    res[t] = outlinePoint(editor, target, from, aim, gap)
+    res[t] = outlinePoint(editor, target, from, centerPage(editor, target), gap)
   }
   return res
 }
@@ -128,7 +125,7 @@ export function resolveArrowTerminals(editor: Editor, arrow: ArrowShape): { star
 export function computeArrowUpdate(editor: Editor, arrow: ArrowShape): ArrowShape | null {
   const bindings = editor.getArrowBindings(arrow.id)
   if (!bindings.start && !bindings.end) return null
-  const { start, end } = resolveArrowTerminals(editor, arrow)
+  const { start, end } = resolveArrowTerminals(editor, arrow, bindings)
   const inv = Mat.invert(editor.getShapePageTransform(arrow))
   const ls = Mat.applyToPoint(inv, start)
   const le = Mat.applyToPoint(inv, end)

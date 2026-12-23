@@ -117,6 +117,15 @@ function buildText(n: TextNode, ctx: BuildContext): SVGTextElement {
   return t
 }
 
+/** Clip `el` to an outline, through a <clipPath> of its own. */
+function clipTo(el: SVGElement, outline: SVGElement, ctx: BuildContext) {
+  const id = ctx.uid()
+  const cp = svgEl(ctx.doc, 'clipPath', { id })
+  cp.appendChild(outline)
+  ctx.defs.appendChild(cp)
+  el.setAttribute('clip-path', `url(#${id})`)
+}
+
 /** Turn a render node into real SVG elements. */
 export function buildNode(n: RenderNode | null | undefined, ctx: BuildContext): SVGElement | null {
   if (!n) return null
@@ -126,13 +135,7 @@ export function buildNode(n: RenderNode | null | undefined, ctx: BuildContext): 
       if (n.transform) g.setAttribute('transform', Mat.toCss(n.transform))
       if (n.opacity !== undefined && n.opacity !== 1) g.setAttribute('opacity', String(n.opacity))
       if (n.className) g.setAttribute('class', n.className)
-      if (n.clip) {
-        const id = ctx.uid()
-        const cp = svgEl(ctx.doc, 'clipPath', { id })
-        cp.appendChild(svgEl(ctx.doc, 'path', { d: n.clip }))
-        ctx.defs.appendChild(cp)
-        g.setAttribute('clip-path', `url(#${id})`)
-      }
+      if (n.clip) clipTo(g, svgEl(ctx.doc, 'path', { d: n.clip }), ctx)
       for (const c of n.children) {
         const el = buildNode(c, ctx)
         if (el) g.appendChild(el)
@@ -162,13 +165,7 @@ export function buildNode(n: RenderNode | null | undefined, ctx: BuildContext): 
       el.setAttribute('href', typeof n.href === 'string' && isSafeUrl(n.href, true) ? n.href : '')
       el.setAttribute('decoding', 'async')
       if (n.opacity !== undefined) el.setAttribute('opacity', String(n.opacity))
-      if (n.r) {
-        const id = ctx.uid()
-        const cp = svgEl(ctx.doc, 'clipPath', { id })
-        cp.appendChild(svgEl(ctx.doc, 'rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.r }))
-        ctx.defs.appendChild(cp)
-        el.setAttribute('clip-path', `url(#${id})`)
-      }
+      if (n.r) clipTo(el, svgEl(ctx.doc, 'rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.r }), ctx)
       return el
     }
     case 'html':

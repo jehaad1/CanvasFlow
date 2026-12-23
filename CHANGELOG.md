@@ -4,6 +4,54 @@ All notable changes to CanvasFlow are listed here, newest first.
 
 ## Unreleased
 
+## 3.1.0 (2026-12-23)
+
+A faster, lighter and safer 3.0. There are no new features and no breaking changes: every export, default, file format and
+sync message of 3.0.1 still works, and clients, servers and saved boards of both versions can be mixed.
+
+### Security
+
+- Deeply nested frames in a file, a paste or a peer's edit could freeze the editor for many seconds. Nesting is now walked once.
+- Relay server: empty records no longer get around `maxRoomBytes`, and a refused connection is closed instead of left open.
+- Relay server and clients: extra data attached to a sync stamp is dropped. It used to be stored and sent on without a limit.
+- A peer can no longer put a shape in the place of the document record.
+- Convex: a push with very long ids or many rows without data can no longer take a room past Convex's read limits. A large
+  board may load in a few more pages than before.
+- Export stops reading a picture or font once it is too big. An endless response used to fill memory until the export timed out.
+- The outline drawn around a peer's selection is escaped in the presence layer.
+- `SECURITY.md` recommends a Content Security Policy, which is tested in Chromium, Firefox and WebKit.
+
+### Fixed
+
+- Saving to IndexedDB kept failing after the browser had closed the connection. A new one is opened.
+- Editing a shape's text could open on a page that isn't shown, when leaving a half-placed line switched pages.
+- Creating shapes one by one inside `editor.batch` got slower with every shape on the page.
+
+### Faster
+
+Measured with `scripts/perf/headless.mjs` (5,000 shapes, same machine, back to back against 3.0.1, median):
+
+| Case | 3.0.1 | 3.1.0 |
+| --- | --- | --- |
+| create 500 shapes one by one in a batch | 66.5 ms | 1.8 ms |
+| 2,000 point hit tests, warm | 4.2 ms | 1.6 ms |
+| move all shapes, 5 steps, reading their bounds | 89.2 ms | 36.0 ms |
+| 200 box queries | 4.3 ms | 2.7 ms |
+| sync: encode the records and merge them into a replica | 51.8 ms | 34.4 ms |
+| create all shapes in one batch | 14.3 ms | 10.2 ms |
+| undo and redo a move of all shapes | 11.0 ms | 7.9 ms |
+| export to an SVG string | 60.4 ms | 49.5 ms |
+| move shapes joined by bound arrows | 25.6 ms | 22.7 ms |
+
+- In Chromium with 20,000 shapes, script time per frame falls by about half for panning and by two thirds for dragging everything.
+- The relay server uses about 60% less CPU in a busy room.
+
+### Smaller
+
+- A shape takes about 64% less memory.
+- The collaboration client is 11% smaller, gzipped. The other entries are within 2% of 3.0.1.
+- The npm package is about 29% smaller. Source maps for the CommonJS files are no longer published; the ESM files keep theirs.
+
 ## 3.0.1 (2026-12-16)
 
 A patch release: bug fixes and faster store, history and sync paths. No API changes, no new features.

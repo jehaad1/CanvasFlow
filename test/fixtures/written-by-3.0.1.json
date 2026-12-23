@@ -1,0 +1,1501 @@
+{
+ "note": "Written by canvasflow 3.0.1: a room file of its relay, what it answers a version 2 and a version 1 newcomer, and the rows of its Convex functions before and after `then`. Never regenerate with newer code.",
+ "first": [
+  {
+   "t": "put",
+   "id": "s7",
+   "create": {
+    "c": 1,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 1,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 1,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 1,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s5",
+   "create": {
+    "c": 2,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 2,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 2,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 2,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s3",
+   "create": {
+    "c": 3,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 3,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 3,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 3,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s1",
+   "fields": {
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 4,
+      "id": "x1"
+     }
+    ],
+    "x": [
+     4,
+     {
+      "c": 4,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s8",
+   "create": {
+    "c": 5,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 5,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     {
+      "a": [
+       1,
+       null
+      ]
+     },
+     {
+      "c": 5,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 5,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s6",
+   "create": {
+    "c": 6,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 6,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     1,
+     {
+      "c": 6,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 6,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s4",
+   "create": {
+    "c": 7,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 7,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 7,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 7,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s2",
+   "fields": {
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 8,
+      "id": "x2"
+     }
+    ],
+    "x": [
+     8,
+     {
+      "c": 8,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s0",
+   "create": {
+    "c": 9,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 9,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 9,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 9,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s7",
+   "create": {
+    "c": 10,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 10,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 10,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 10,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "del",
+   "id": "s5",
+   "stamp": {
+    "c": 11,
+    "id": "x2"
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s3",
+   "fields": {
+    "props.t": [
+     1,
+     {
+      "c": 12,
+      "id": "x0"
+     }
+    ],
+    "x": [
+     12,
+     {
+      "c": 12,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s1",
+   "create": {
+    "c": 13,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 13,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 13,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 13,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s8",
+   "create": {
+    "c": 14,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 14,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 14,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 14,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s6",
+   "create": {
+    "c": 15,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 15,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 15,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 15,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s4",
+   "fields": {
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 16,
+      "id": "x1"
+     }
+    ],
+    "x": [
+     16,
+     {
+      "c": 16,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s2",
+   "create": {
+    "c": 17,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 17,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     {
+      "a": [
+       1,
+       null
+      ]
+     },
+     {
+      "c": 17,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 17,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s0",
+   "create": {
+    "c": 18,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 18,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     1,
+     {
+      "c": 18,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 18,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s7",
+   "create": {
+    "c": 19,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 19,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 19,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 19,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s5",
+   "fields": {
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 20,
+      "id": "x2"
+     }
+    ],
+    "x": [
+     20,
+     {
+      "c": 20,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s3",
+   "create": {
+    "c": 21,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 21,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 21,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 21,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "del",
+   "id": "s1",
+   "stamp": {
+    "c": 22,
+    "id": "x1"
+   }
+  },
+  {
+   "t": "put",
+   "id": "s8",
+   "create": {
+    "c": 23,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 23,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     {
+      "a": [
+       1,
+       null
+      ]
+     },
+     {
+      "c": 23,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 23,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s6",
+   "fields": {
+    "props.t": [
+     1,
+     {
+      "c": 24,
+      "id": "x0"
+     }
+    ],
+    "x": [
+     24,
+     {
+      "c": 24,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s4",
+   "create": {
+    "c": 25,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 25,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 25,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 25,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s2",
+   "create": {
+    "c": 26,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 26,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 26,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 26,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s0",
+   "create": {
+    "c": 27,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 27,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 27,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 27,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s7",
+   "fields": {
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 28,
+      "id": "x1"
+     }
+    ],
+    "x": [
+     28,
+     {
+      "c": 28,
+      "id": "x1"
+     }
+    ]
+   }
+  }
+ ],
+ "then": [
+  {
+   "t": "put",
+   "id": "s5",
+   "create": {
+    "c": 29,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 29,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     {
+      "a": [
+       1,
+       null
+      ]
+     },
+     {
+      "c": 29,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 29,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s3",
+   "create": {
+    "c": 30,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 30,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     1,
+     {
+      "c": 30,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 30,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s1",
+   "create": {
+    "c": 31,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 31,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 31,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 31,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s8",
+   "fields": {
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 32,
+      "id": "x2"
+     }
+    ],
+    "x": [
+     32,
+     {
+      "c": 32,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "del",
+   "id": "s6",
+   "stamp": {
+    "c": 33,
+    "id": "x0"
+   }
+  },
+  {
+   "t": "put",
+   "id": "s4",
+   "create": {
+    "c": 34,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 34,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 34,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 34,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s2",
+   "create": {
+    "c": 35,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 35,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     {
+      "a": [
+       1,
+       null
+      ]
+     },
+     {
+      "c": 35,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 35,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s0",
+   "fields": {
+    "props.t": [
+     1,
+     {
+      "c": 36,
+      "id": "x0"
+     }
+    ],
+    "x": [
+     36,
+     {
+      "c": 36,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s7",
+   "create": {
+    "c": 37,
+    "id": "x1"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 37,
+      "id": "x1"
+     }
+    ],
+    "props.t": [
+     null,
+     {
+      "c": 37,
+      "id": "x1"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 37,
+      "id": "x1"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s5",
+   "create": {
+    "c": 38,
+    "id": "x2"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 38,
+      "id": "x2"
+     }
+    ],
+    "props.t": [
+     "é\"\\",
+     {
+      "c": 38,
+      "id": "x2"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 38,
+      "id": "x2"
+     }
+    ]
+   }
+  },
+  {
+   "t": "put",
+   "id": "s3",
+   "create": {
+    "c": 39,
+    "id": "x0"
+   },
+   "fields": {
+    "typeName": [
+     "shape",
+     {
+      "c": 39,
+      "id": "x0"
+     }
+    ],
+    "props.t": [
+     {
+      "__cfNull": true
+     },
+     {
+      "c": 39,
+      "id": "x0"
+     }
+    ],
+    "meta.n": [
+     null,
+     {
+      "c": 39,
+      "id": "x0"
+     }
+    ]
+   }
+  },
+  {
+   "t": "patch",
+   "id": "s1",
+   "fields": {
+    "props.t": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     {
+      "c": 40,
+      "id": "x1"
+     }
+    ],
+    "x": [
+     40,
+     {
+      "c": 40,
+      "id": "x1"
+     }
+    ]
+   }
+  }
+ ],
+ "options": {
+  "compactEvery": 10,
+  "snapshotChunkBytes": 200
+ },
+ "file": "{\"records\":{\"s7\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",\"meta.n\":null,\"x\":28},\"stamps\":{\"typeName\":{\"c\":19,\"id\":\"x1\"},\"props.t\":{\"c\":28,\"id\":\"x1\"},\"meta.n\":{\"c\":19,\"id\":\"x1\"},\"x\":{\"c\":28,\"id\":\"x1\"}},\"create\":{\"c\":19,\"id\":\"x1\"}},\"s5\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":20},\"stamps\":{\"typeName\":{\"c\":2,\"id\":\"x2\"},\"props.t\":{\"c\":20,\"id\":\"x2\"},\"meta.n\":{\"c\":2,\"id\":\"x2\"},\"x\":{\"c\":20,\"id\":\"x2\"}},\"create\":{\"c\":2,\"id\":\"x2\"},\"deleted\":{\"c\":11,\"id\":\"x2\"},\"deletedSeen\":1700000000000},\"s3\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"__cfNull\":true},\"meta.n\":null,\"x\":12},\"stamps\":{\"typeName\":{\"c\":21,\"id\":\"x0\"},\"props.t\":{\"c\":21,\"id\":\"x0\"},\"meta.n\":{\"c\":21,\"id\":\"x0\"},\"x\":{\"c\":12,\"id\":\"x0\"}},\"create\":{\"c\":21,\"id\":\"x0\"}},\"s1\":{\"values\":{\"props.t\":null,\"x\":4,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":13,\"id\":\"x1\"},\"x\":{\"c\":4,\"id\":\"x1\"},\"typeName\":{\"c\":13,\"id\":\"x1\"},\"meta.n\":{\"c\":13,\"id\":\"x1\"}},\"create\":{\"c\":13,\"id\":\"x1\"},\"deleted\":{\"c\":22,\"id\":\"x1\"},\"deletedSeen\":1700000000000},\"s8\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"a\":[1,null]},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":23,\"id\":\"x2\"},\"props.t\":{\"c\":23,\"id\":\"x2\"},\"meta.n\":{\"c\":23,\"id\":\"x2\"}},\"create\":{\"c\":23,\"id\":\"x2\"}},\"s6\":{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":24},\"stamps\":{\"typeName\":{\"c\":15,\"id\":\"x0\"},\"props.t\":{\"c\":24,\"id\":\"x0\"},\"meta.n\":{\"c\":15,\"id\":\"x0\"},\"x\":{\"c\":24,\"id\":\"x0\"}},\"create\":{\"c\":15,\"id\":\"x0\"}},\"s4\":{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null,\"x\":16},\"stamps\":{\"typeName\":{\"c\":25,\"id\":\"x1\"},\"props.t\":{\"c\":25,\"id\":\"x1\"},\"meta.n\":{\"c\":25,\"id\":\"x1\"},\"x\":{\"c\":16,\"id\":\"x1\"}},\"create\":{\"c\":25,\"id\":\"x1\"}},\"s2\":{\"values\":{\"props.t\":\"é\\\"\\\\\",\"x\":8,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":26,\"id\":\"x2\"},\"x\":{\"c\":8,\"id\":\"x2\"},\"typeName\":{\"c\":26,\"id\":\"x2\"},\"meta.n\":{\"c\":26,\"id\":\"x2\"}},\"create\":{\"c\":26,\"id\":\"x2\"}},\"s0\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"__cfNull\":true},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":27,\"id\":\"x0\"},\"props.t\":{\"c\":27,\"id\":\"x0\"},\"meta.n\":{\"c\":27,\"id\":\"x0\"}},\"create\":{\"c\":27,\"id\":\"x0\"}}},\"clock\":28}",
+ "join": "{\"t\":\"state\",\"from\":\"server:r\",\"to\":\"a\",\"state\":{\"records\":{\"s7\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",\"meta.n\":null,\"x\":28},\"stamps\":{\"typeName\":{\"c\":19,\"id\":\"x1\"},\"props.t\":{\"c\":28,\"id\":\"x1\"},\"meta.n\":{\"c\":19,\"id\":\"x1\"},\"x\":{\"c\":28,\"id\":\"x1\"}},\"create\":{\"c\":19,\"id\":\"x1\"}},\"s5\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":20},\"stamps\":{\"typeName\":{\"c\":2,\"id\":\"x2\"},\"props.t\":{\"c\":20,\"id\":\"x2\"},\"meta.n\":{\"c\":2,\"id\":\"x2\"},\"x\":{\"c\":20,\"id\":\"x2\"}},\"create\":{\"c\":2,\"id\":\"x2\"},\"deleted\":{\"c\":11,\"id\":\"x2\"}},\"s3\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"__cfNull\":true},\"meta.n\":null,\"x\":12},\"stamps\":{\"typeName\":{\"c\":21,\"id\":\"x0\"},\"props.t\":{\"c\":21,\"id\":\"x0\"},\"meta.n\":{\"c\":21,\"id\":\"x0\"},\"x\":{\"c\":12,\"id\":\"x0\"}},\"create\":{\"c\":21,\"id\":\"x0\"}},\"s1\":{\"values\":{\"props.t\":null,\"x\":4,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":13,\"id\":\"x1\"},\"x\":{\"c\":4,\"id\":\"x1\"},\"typeName\":{\"c\":13,\"id\":\"x1\"},\"meta.n\":{\"c\":13,\"id\":\"x1\"}},\"create\":{\"c\":13,\"id\":\"x1\"},\"deleted\":{\"c\":22,\"id\":\"x1\"}},\"s8\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"a\":[1,null]},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":23,\"id\":\"x2\"},\"props.t\":{\"c\":23,\"id\":\"x2\"},\"meta.n\":{\"c\":23,\"id\":\"x2\"}},\"create\":{\"c\":23,\"id\":\"x2\"}},\"s6\":{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":24},\"stamps\":{\"typeName\":{\"c\":15,\"id\":\"x0\"},\"props.t\":{\"c\":24,\"id\":\"x0\"},\"meta.n\":{\"c\":15,\"id\":\"x0\"},\"x\":{\"c\":24,\"id\":\"x0\"}},\"create\":{\"c\":15,\"id\":\"x0\"}},\"s4\":{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null,\"x\":16},\"stamps\":{\"typeName\":{\"c\":25,\"id\":\"x1\"},\"props.t\":{\"c\":25,\"id\":\"x1\"},\"meta.n\":{\"c\":25,\"id\":\"x1\"},\"x\":{\"c\":16,\"id\":\"x1\"}},\"create\":{\"c\":25,\"id\":\"x1\"}},\"s2\":{\"values\":{\"props.t\":\"é\\\"\\\\\",\"x\":8,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":26,\"id\":\"x2\"},\"x\":{\"c\":8,\"id\":\"x2\"},\"typeName\":{\"c\":26,\"id\":\"x2\"},\"meta.n\":{\"c\":26,\"id\":\"x2\"}},\"create\":{\"c\":26,\"id\":\"x2\"}},\"s0\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"__cfNull\":true},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":27,\"id\":\"x0\"},\"props.t\":{\"c\":27,\"id\":\"x0\"},\"meta.n\":{\"c\":27,\"id\":\"x0\"}},\"create\":{\"c\":27,\"id\":\"x0\"}}},\"clock\":28},\"v\":2,\"server\":true}",
+ "joinV1": "{\"t\":\"state\",\"from\":\"server:r\",\"to\":\"a\",\"state\":{\"records\":{\"s7\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",\"meta.n\":null,\"x\":28},\"stamps\":{\"typeName\":{\"c\":19,\"id\":\"x1\"},\"props.t\":{\"c\":28,\"id\":\"x1\"},\"meta.n\":{\"c\":19,\"id\":\"x1\"},\"x\":{\"c\":28,\"id\":\"x1\"}},\"create\":{\"c\":19,\"id\":\"x1\"}},\"s5\":{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":20},\"stamps\":{\"typeName\":{\"c\":2,\"id\":\"x2\"},\"props.t\":{\"c\":20,\"id\":\"x2\"},\"meta.n\":{\"c\":2,\"id\":\"x2\"},\"x\":{\"c\":20,\"id\":\"x2\"}},\"create\":{\"c\":2,\"id\":\"x2\"},\"deleted\":{\"c\":11,\"id\":\"x2\"}},\"s3\":{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null,\"x\":12},\"stamps\":{\"typeName\":{\"c\":21,\"id\":\"x0\"},\"props.t\":{\"c\":21,\"id\":\"x0\"},\"meta.n\":{\"c\":21,\"id\":\"x0\"},\"x\":{\"c\":12,\"id\":\"x0\"}},\"create\":{\"c\":21,\"id\":\"x0\"}},\"s1\":{\"values\":{\"props.t\":null,\"x\":4,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":13,\"id\":\"x1\"},\"x\":{\"c\":4,\"id\":\"x1\"},\"typeName\":{\"c\":13,\"id\":\"x1\"},\"meta.n\":{\"c\":13,\"id\":\"x1\"}},\"create\":{\"c\":13,\"id\":\"x1\"},\"deleted\":{\"c\":22,\"id\":\"x1\"}},\"s8\":{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"a\":[1,null]},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":23,\"id\":\"x2\"},\"props.t\":{\"c\":23,\"id\":\"x2\"},\"meta.n\":{\"c\":23,\"id\":\"x2\"}},\"create\":{\"c\":23,\"id\":\"x2\"}},\"s6\":{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":24},\"stamps\":{\"typeName\":{\"c\":15,\"id\":\"x0\"},\"props.t\":{\"c\":24,\"id\":\"x0\"},\"meta.n\":{\"c\":15,\"id\":\"x0\"},\"x\":{\"c\":24,\"id\":\"x0\"}},\"create\":{\"c\":15,\"id\":\"x0\"}},\"s4\":{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null,\"x\":16},\"stamps\":{\"typeName\":{\"c\":25,\"id\":\"x1\"},\"props.t\":{\"c\":25,\"id\":\"x1\"},\"meta.n\":{\"c\":25,\"id\":\"x1\"},\"x\":{\"c\":16,\"id\":\"x1\"}},\"create\":{\"c\":25,\"id\":\"x1\"}},\"s2\":{\"values\":{\"props.t\":\"é\\\"\\\\\",\"x\":8,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":26,\"id\":\"x2\"},\"x\":{\"c\":8,\"id\":\"x2\"},\"typeName\":{\"c\":26,\"id\":\"x2\"},\"meta.n\":{\"c\":26,\"id\":\"x2\"}},\"create\":{\"c\":26,\"id\":\"x2\"}},\"s0\":{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":27,\"id\":\"x0\"},\"props.t\":{\"c\":27,\"id\":\"x0\"},\"meta.n\":{\"c\":27,\"id\":\"x0\"}},\"create\":{\"c\":27,\"id\":\"x0\"}}},\"clock\":28},\"v\":2,\"server\":true}",
+ "before": {
+  "cf_log": [
+   {
+    "room": "r",
+    "seq": 21,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"put\",\"id\":\"s3\",\"create\":{\"c\":21,\"id\":\"x0\"},\"fields\":{\"typeName\":[\"shape\",{\"c\":21,\"id\":\"x0\"}],\"props.t\":[{\"__cfNull\":true},{\"c\":21,\"id\":\"x0\"}],\"meta.n\":[null,{\"c\":21,\"id\":\"x0\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 22,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"del\",\"id\":\"s1\",\"stamp\":{\"c\":22,\"id\":\"x1\"}}]"
+   },
+   {
+    "room": "r",
+    "seq": 23,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"put\",\"id\":\"s8\",\"create\":{\"c\":23,\"id\":\"x2\"},\"fields\":{\"typeName\":[\"shape\",{\"c\":23,\"id\":\"x2\"}],\"props.t\":[{\"a\":[1,null]},{\"c\":23,\"id\":\"x2\"}],\"meta.n\":[null,{\"c\":23,\"id\":\"x2\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 24,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"patch\",\"id\":\"s6\",\"fields\":{\"props.t\":[1,{\"c\":24,\"id\":\"x0\"}],\"x\":[24,{\"c\":24,\"id\":\"x0\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 25,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"put\",\"id\":\"s4\",\"create\":{\"c\":25,\"id\":\"x1\"},\"fields\":{\"typeName\":[\"shape\",{\"c\":25,\"id\":\"x1\"}],\"props.t\":[null,{\"c\":25,\"id\":\"x1\"}],\"meta.n\":[null,{\"c\":25,\"id\":\"x1\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 26,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"put\",\"id\":\"s2\",\"create\":{\"c\":26,\"id\":\"x2\"},\"fields\":{\"typeName\":[\"shape\",{\"c\":26,\"id\":\"x2\"}],\"props.t\":[\"é\\\"\\\\\",{\"c\":26,\"id\":\"x2\"}],\"meta.n\":[null,{\"c\":26,\"id\":\"x2\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 27,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"put\",\"id\":\"s0\",\"create\":{\"c\":27,\"id\":\"x0\"},\"fields\":{\"typeName\":[\"shape\",{\"c\":27,\"id\":\"x0\"}],\"props.t\":[{\"__cfNull\":true},{\"c\":27,\"id\":\"x0\"}],\"meta.n\":[null,{\"c\":27,\"id\":\"x0\"}]}}]"
+   },
+   {
+    "room": "r",
+    "seq": 28,
+    "clientId": "c",
+    "kind": "ops",
+    "payload": "[{\"t\":\"patch\",\"id\":\"s7\",\"fields\":{\"props.t\":[\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",{\"c\":28,\"id\":\"x1\"}],\"x\":[28,{\"c\":28,\"id\":\"x1\"}]}}]"
+   }
+  ],
+  "cf_records": [
+   {
+    "room": "r",
+    "recordId": "s7",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":19,\"id\":\"x1\"},\"props.t\":{\"c\":19,\"id\":\"x1\"},\"meta.n\":{\"c\":19,\"id\":\"x1\"}}}",
+    "bytes": 158,
+    "create": {
+     "c": 19,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s5",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":20},\"stamps\":{\"typeName\":{\"c\":2,\"id\":\"x2\"},\"props.t\":{\"c\":20,\"id\":\"x2\"},\"meta.n\":{\"c\":2,\"id\":\"x2\"},\"x\":{\"c\":20,\"id\":\"x2\"}}}",
+    "bytes": 190,
+    "create": {
+     "c": 2,
+     "id": "x2"
+    },
+    "deleted": {
+     "c": 11,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s3",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":12},\"stamps\":{\"typeName\":{\"c\":3,\"id\":\"x0\"},\"props.t\":{\"c\":12,\"id\":\"x0\"},\"meta.n\":{\"c\":3,\"id\":\"x0\"},\"x\":{\"c\":12,\"id\":\"x0\"}}}",
+    "bytes": 183,
+    "create": {
+     "c": 3,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s1",
+    "part": 0,
+    "data": "{\"values\":{\"props.t\":null,\"x\":4,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":13,\"id\":\"x1\"},\"x\":{\"c\":4,\"id\":\"x1\"},\"typeName\":{\"c\":13,\"id\":\"x1\"},\"meta.n\":{\"c\":13,\"id\":\"x1\"}}}",
+    "bytes": 186,
+    "create": {
+     "c": 13,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s8",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":14,\"id\":\"x2\"},\"props.t\":{\"c\":14,\"id\":\"x2\"},\"meta.n\":{\"c\":14,\"id\":\"x2\"}}}",
+    "bytes": 162,
+    "create": {
+     "c": 14,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s6",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":{\"__cfNull\":true},\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":15,\"id\":\"x0\"},\"props.t\":{\"c\":15,\"id\":\"x0\"},\"meta.n\":{\"c\":15,\"id\":\"x0\"}}}",
+    "bytes": 171,
+    "create": {
+     "c": 15,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\"},\"stamps\":{\"typeName\":{\"c\":7,\"id\":\"x1\"}}}",
+    "bytes": 71,
+    "create": {
+     "c": 7,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s2",
+    "part": 0,
+    "data": "{\"values\":{\"props.t\":{\"a\":[1,null]},\"x\":8,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":17,\"id\":\"x2\"},\"x\":{\"c\":8,\"id\":\"x2\"},\"typeName\":{\"c\":17,\"id\":\"x2\"},\"meta.n\":{\"c\":17,\"id\":\"x2\"}}}",
+    "bytes": 196,
+    "create": {
+     "c": 17,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s0",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null},\"stamps\":{\"typeName\":{\"c\":18,\"id\":\"x0\"},\"props.t\":{\"c\":18,\"id\":\"x0\"},\"meta.n\":{\"c\":18,\"id\":\"x0\"}}}",
+    "bytes": 155,
+    "create": {
+     "c": 18,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 1,
+    "data": "{\"values\":{\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"},\"stamps\":{\"props.t\":{\"c\":16,\"id\":\"x1\"}}}",
+    "bytes": 125
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 2,
+    "data": "{\"values\":{\"meta.n\":null},\"stamps\":{\"meta.n\":{\"c\":7,\"id\":\"x1\"}}}",
+    "bytes": 64
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 3,
+    "data": "{\"values\":{\"x\":16},\"stamps\":{\"x\":{\"c\":16,\"id\":\"x1\"}}}",
+    "bytes": 53
+   }
+  ],
+  "cf_snapshot_heads": [
+   {
+    "room": "r",
+    "generation": 0,
+    "upToSeq": 20,
+    "chunks": 0,
+    "bytes": 0,
+    "format": 2,
+    "epoch": 3,
+    "clock": 20
+   }
+  ]
+ },
+ "after": {
+  "cf_log": [],
+  "cf_records": [
+   {
+    "room": "r",
+    "recordId": "s7",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":null,\"meta.n\":null,\"x\":28},\"stamps\":{\"typeName\":{\"c\":37,\"id\":\"x1\"},\"props.t\":{\"c\":37,\"id\":\"x1\"},\"meta.n\":{\"c\":37,\"id\":\"x1\"},\"x\":{\"c\":28,\"id\":\"x1\"}}}",
+    "bytes": 188,
+    "create": {
+     "c": 37,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s5",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":20},\"stamps\":{\"typeName\":{\"c\":38,\"id\":\"x2\"},\"props.t\":{\"c\":38,\"id\":\"x2\"},\"meta.n\":{\"c\":38,\"id\":\"x2\"},\"x\":{\"c\":20,\"id\":\"x2\"}}}",
+    "bytes": 192,
+    "create": {
+     "c": 38,
+     "id": "x2"
+    },
+    "deleted": {
+     "c": 11,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s3",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\"},\"stamps\":{\"typeName\":{\"c\":39,\"id\":\"x0\"}}}",
+    "bytes": 72,
+    "create": {
+     "c": 39,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s1",
+    "part": 0,
+    "data": "{\"values\":{\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"},\"stamps\":{\"props.t\":{\"c\":40,\"id\":\"x1\"}}}",
+    "bytes": 125,
+    "create": {
+     "c": 31,
+     "id": "x1"
+    },
+    "deleted": {
+     "c": 22,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s8",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":\"é\\\"\\\\\",\"meta.n\":null,\"x\":32},\"stamps\":{\"typeName\":{\"c\":23,\"id\":\"x2\"},\"props.t\":{\"c\":32,\"id\":\"x2\"},\"meta.n\":{\"c\":23,\"id\":\"x2\"},\"x\":{\"c\":32,\"id\":\"x2\"}}}",
+    "bytes": 192,
+    "create": {
+     "c": 23,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s6",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":24},\"stamps\":{\"typeName\":{\"c\":15,\"id\":\"x0\"},\"props.t\":{\"c\":24,\"id\":\"x0\"},\"meta.n\":{\"c\":15,\"id\":\"x0\"},\"x\":{\"c\":24,\"id\":\"x0\"}}}",
+    "bytes": 185,
+    "create": {
+     "c": 15,
+     "id": "x0"
+    },
+    "deleted": {
+     "c": 33,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\"},\"stamps\":{\"typeName\":{\"c\":34,\"id\":\"x1\"}}}",
+    "bytes": 72,
+    "create": {
+     "c": 34,
+     "id": "x1"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s2",
+    "part": 0,
+    "data": "{\"values\":{\"props.t\":{\"a\":[1,null]},\"x\":8,\"typeName\":\"shape\",\"meta.n\":null},\"stamps\":{\"props.t\":{\"c\":35,\"id\":\"x2\"},\"x\":{\"c\":8,\"id\":\"x2\"},\"typeName\":{\"c\":35,\"id\":\"x2\"},\"meta.n\":{\"c\":35,\"id\":\"x2\"}}}",
+    "bytes": 196,
+    "create": {
+     "c": 35,
+     "id": "x2"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s0",
+    "part": 0,
+    "data": "{\"values\":{\"typeName\":\"shape\",\"props.t\":1,\"meta.n\":null,\"x\":36},\"stamps\":{\"typeName\":{\"c\":27,\"id\":\"x0\"},\"props.t\":{\"c\":36,\"id\":\"x0\"},\"meta.n\":{\"c\":27,\"id\":\"x0\"},\"x\":{\"c\":36,\"id\":\"x0\"}}}",
+    "bytes": 185,
+    "create": {
+     "c": 27,
+     "id": "x0"
+    }
+   },
+   {
+    "room": "r",
+    "recordId": "s1",
+    "part": 1,
+    "data": "{\"values\":{\"x\":40},\"stamps\":{\"x\":{\"c\":40,\"id\":\"x1\"}}}",
+    "bytes": 53
+   },
+   {
+    "room": "r",
+    "recordId": "s1",
+    "part": 2,
+    "data": "{\"values\":{\"typeName\":\"shape\"},\"stamps\":{\"typeName\":{\"c\":31,\"id\":\"x1\"}}}",
+    "bytes": 72
+   },
+   {
+    "room": "r",
+    "recordId": "s1",
+    "part": 3,
+    "data": "{\"values\":{\"meta.n\":null},\"stamps\":{\"meta.n\":{\"c\":31,\"id\":\"x1\"}}}",
+    "bytes": 65
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 1,
+    "data": "{\"values\":{\"props.t\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"},\"stamps\":{\"props.t\":{\"c\":34,\"id\":\"x1\"}}}",
+    "bytes": 125
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 2,
+    "data": "{\"values\":{\"meta.n\":null},\"stamps\":{\"meta.n\":{\"c\":34,\"id\":\"x1\"}}}",
+    "bytes": 65
+   },
+   {
+    "room": "r",
+    "recordId": "s4",
+    "part": 3,
+    "data": "{\"values\":{\"x\":16},\"stamps\":{\"x\":{\"c\":16,\"id\":\"x1\"}}}",
+    "bytes": 53
+   },
+   {
+    "room": "r",
+    "recordId": "s3",
+    "part": 1,
+    "data": "{\"values\":{\"props.t\":{\"__cfNull\":true}},\"stamps\":{\"props.t\":{\"c\":39,\"id\":\"x0\"}}}",
+    "bytes": 80
+   },
+   {
+    "room": "r",
+    "recordId": "s3",
+    "part": 2,
+    "data": "{\"values\":{\"meta.n\":null},\"stamps\":{\"meta.n\":{\"c\":39,\"id\":\"x0\"}}}",
+    "bytes": 65
+   },
+   {
+    "room": "r",
+    "recordId": "s3",
+    "part": 3,
+    "data": "{\"values\":{\"x\":12},\"stamps\":{\"x\":{\"c\":12,\"id\":\"x0\"}}}",
+    "bytes": 53
+   }
+  ],
+  "cf_snapshot_heads": [
+   {
+    "room": "r",
+    "generation": 0,
+    "upToSeq": 40,
+    "chunks": 0,
+    "bytes": 0,
+    "format": 2,
+    "epoch": 5,
+    "clock": 40
+   }
+  ]
+ }
+}

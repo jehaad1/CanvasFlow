@@ -5,6 +5,7 @@ import { dashArray, LINE_HEIGHT, strokeWidthFor } from '../styles'
 import type { ArrowheadStyle, DashStyle, FillStyle, SizeStyle } from '../styles'
 import { ellipsePath, polylineToPath, roundedPolygonPath, roughnessForLevel, sketchEllipse, sketchPolyline, smoothPath } from '../geometry/path'
 import { Geometry, sampleCatmullRom } from '../geometry/Geometry'
+import { roundedCorner } from '../geometry/corners'
 import { convexHull } from '../geometry/intersect'
 import { g } from '../render/nodes'
 import type { BoxLike } from '../math/box'
@@ -120,9 +121,7 @@ export function roundCornersPoints(pts: VecLike[], radius: number, closed: boole
     }
     const prev = pts[(i - 1 + n) % n]!
     const next = pts[(i + 1) % n]!
-    const r = Math.min(radius, Vec.dist(prev, curr) / 2, Vec.dist(curr, next) / 2)
-    const a = Vec.nudge(curr, prev, r)
-    const b = Vec.nudge(curr, next, r)
+    const [a, b] = roundedCorner(prev, curr, next, radius)
     for (let i = 0; i < CORNER_STEPS; i++) {
       const t = i / CORNER_STEPS
       const mt = 1 - t
@@ -157,8 +156,11 @@ export function labelNode(
   }
 }
 
-/** Arrowhead geometry at `tip` pointing along `angle` (radians). `filledColor` paints "outline" variants. */
-export function arrowheadNode(type: ArrowheadStyle, tip: VecLike, angle: number, sw: number, color: string, filledColor: string): RenderNode | null {
+/**
+ * Arrowhead geometry at `tip` pointing along `angle` (radians). `filledColor` paints "outline" variants. With `ground`, the points
+ * the head reaches (where they are drawn, so to two decimals) are added to it.
+ */
+export function arrowheadNode(type: ArrowheadStyle, tip: VecLike, angle: number, sw: number, color: string, filledColor: string, ground?: VecLike[]): RenderNode | null {
   if (type === 'none') return null
   const len = Math.max(10, sw * 4.2)
   const cos = Math.cos(angle)
@@ -166,15 +168,21 @@ export function arrowheadNode(type: ArrowheadStyle, tip: VecLike, angle: number,
   /** Point `d` back from the tip along the line, `side` to the left of travel. */
   const at = (d: number, side = 0): VecLike => ({ x: tip.x - cos * d - sin * side, y: tip.y - sin * d + cos * side })
   const common = { stroke: color, strokeWidth: sw, lineCap: 'round' as const, lineJoin: 'round' as const }
-  const stroke = (pts: VecLike[], closed = false, fill = 'none'): RenderNode => ({ type: 'path', d: polylineToPath(pts, closed), fill, ...common })
+  const line = (pts: VecLike[], closed: boolean) => {
+    if (!ground) return polylineToPath(pts, closed)
+    for (const p of pts) ground.push(Vec.toFixed(p))
+    return ''
+  }
+  const stroke = (pts: VecLike[], closed = false, fill = 'none'): RenderNode => ({ type: 'path', d: line(pts, closed), fill, ...common })
   const circle = (d: number, r: number, fill: string): RenderNode => {
     const c = at(d)
+    if (ground) for (let i = 0; i < 8; i++) ground.push({ x: c.x + Math.cos((i / 8) * Math.PI * 2) * r, y: c.y + Math.sin((i / 8) * Math.PI * 2) * r })
     return { type: 'ellipse', cx: c.x, cy: c.y, rx: r, ry: r, fill, ...common }
   }
   const bar = (d: number, half: number): RenderNode => stroke([at(d, -half), at(d, half)])
   const spread = len * 0.5
   /** Crow's foot: three prongs fanning out from a point `reach` back on the line. */
-  const crow = (reach: number): RenderNode => ({ type: 'path', d: `${polylineToPath([at(0, -spread), at(reach), at(0, spread)], false)}${polylineToPath([tip, at(reach)], false)}`, fill: 'none', ...common })
+  const crow = (reach: number): RenderNode => ({ type: 'path', d: line([at(0, -spread), at(reach), at(0, spread)], false) + line([tip, at(reach)], false), fill: 'none', ...common })
   const ring = Math.max(4, sw * 1.8)
   switch (type) {
     case 'arrow':
@@ -222,18 +230,7 @@ export function arrowheadNode(type: ArrowheadStyle, tip: VecLike, angle: number,
  */
 export function arrowheadHull(type: ArrowheadStyle, tip: VecLike, angle: number, sw: number): VecLike[] {
   const pts: VecLike[] = []
-  const walk = (n: RenderNode | null) => {
-    if (!n) return
-    if (n.type === 'g') n.children.forEach(walk)
-    else if (n.type === 'ellipse') {
-      for (let i = 0; i < 8; i++) pts.push({ x: n.cx + Math.cos((i / 8) * Math.PI * 2) * n.rx, y: n.cy + Math.sin((i / 8) * Math.PI * 2) * n.ry })
-    } else if (n.type === 'path') {
-      // Heads are built from polylines: the path data is only coordinate pairs between M, L and Z.
-      const nums = n.d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []
-      for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: Number(nums[i]), y: Number(nums[i + 1]) })
-    }
-  }
-  walk(arrowheadNode(type, tip, angle, sw, 'black', 'white'))
+  arrowheadNode(type, tip, angle, sw, '', '', pts)
   return convexHull(pts)
 }
 

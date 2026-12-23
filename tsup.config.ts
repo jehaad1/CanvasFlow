@@ -1,6 +1,22 @@
-import { defineConfig } from 'tsup'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { defineConfig, type Options } from 'tsup'
 
 const external = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react-native', 'react-native-svg']
+
+/**
+ * Source maps ship for the ES modules only: a second set for CommonJS was a third of the published package. tsup needs the maps while
+ * it bundles, so the CommonJS ones are removed after the files are written.
+ */
+const esmMapsOnly: NonNullable<Options['plugins']>[number] = {
+  name: 'esm-maps-only',
+  async buildEnd({ writtenFiles }) {
+    if (this.format !== 'cjs') return
+    for (const { name } of writtenFiles) {
+      if (name.endsWith('.map')) await rm(name)
+      else await writeFile(name, (await readFile(name, 'utf8')).replace(/(\s*\n\/\/# sourceMappingURL=\S+)+\s*$/, '\n'))
+    }
+  },
+}
 
 export default defineConfig([
   {
@@ -16,6 +32,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
+    plugins: [esmMapsOnly],
     splitting: true,
     treeshake: true,
     target: 'es2022',
@@ -27,6 +44,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
+    plugins: [esmMapsOnly],
     target: 'es2022',
     banner: { js: "'use client';" },
     external: [...external, 'canvasflow', 'canvasflow/dom', 'canvasflow/ui'],
@@ -44,6 +62,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
+    plugins: [esmMapsOnly],
     target: 'es2022',
     external: [...external, 'vue', 'solid-js', 'solid-js/web', 'preact', 'preact/hooks', '@angular/core', '@shadow-js/core', 'canvasflow', 'canvasflow/dom', 'canvasflow/ui'],
   },
@@ -53,6 +72,7 @@ export default defineConfig([
     dts: { compilerOptions: { lib: ['ES2022'], types: [] } },
     tsconfig: 'tsconfig.rn.json',
     sourcemap: true,
+    plugins: [esmMapsOnly],
     target: 'es2022',
     external: [...external, 'canvasflow'],
   },

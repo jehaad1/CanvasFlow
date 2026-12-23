@@ -283,6 +283,8 @@ function heightForLabel(kind: GeoKind, textH: number): number {
 
 export class GeoShapeUtil extends ShapeUtil<GeoShape> {
   static override type = 'geo'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): GeoProps {
     return {

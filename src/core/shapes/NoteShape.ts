@@ -28,6 +28,8 @@ const NOTE_RADIUS = 6
 
 export class NoteShapeUtil extends ShapeUtil<NoteShape> {
   static override type = 'note'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): NoteProps {
     return { color: 'yellow', text: '', font: 'hand', fontSize: 24, align: 'middle', dir: 'auto', verticalAlign: 'middle', w: NOTE_SIZE, h: NOTE_SIZE }

@@ -58,6 +58,8 @@ for (const c of cases) {
     conditions: c.platform === 'neutral' ? ['react-native', 'import'] : [],
     mainFields: c.platform === 'neutral' ? ['module', 'main'] : undefined,
     external: [...new Set(externals)],
+    // The repo's tsconfig maps `canvasflow` to `src`; without this the check would bundle the sources, not the built package.
+    tsconfigRaw: '{}',
     loader: { '.tsx': 'tsx' },
     write: false,
     metafile: true,
@@ -70,8 +72,9 @@ for (const c of cases) {
   }
   const text = result.outputFiles[0].text
   const kb = text.length / 1024
+  const outside = Object.keys(result.metafile.inputs).filter((f) => f !== '<stdin>' && !f.startsWith('dist/') && !f.startsWith('src/react-native/'))
   const imports = [...new Set(Object.values(result.metafile.outputs)[0].imports.map((i) => i.path))]
-  const problems = []
+  const problems = outside.length ? [`bundles files that are not part of the package: ${outside.slice(0, 3).join(', ')}`] : []
   for (const imp of imports) {
     const bad = c.forbid.some((f) => (f instanceof RegExp ? f.test(imp) : imp === f || imp.startsWith(`${f}/`)))
     if (bad) problems.push(`imports ${imp}`)

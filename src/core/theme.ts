@@ -1,3 +1,5 @@
+import { own } from './utils/own'
+
 /**
  * Color and font tokens. Shapes store tokens ("blue"), renderers resolve them per theme, so switching
  * light/dark never rewrites the document. Raw CSS colors ("#ff00aa") are also accepted everywhere.
@@ -117,7 +119,6 @@ export function isColorToken(c: string): c is ColorToken {
 }
 
 const VARIANTS: readonly string[] = ['solid', 'semi', 'note', 'highlight', 'text', 'ink']
-const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 
 /** `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` and plain `rgb(r, g, b)` / `rgba(...)` → [r, g, b], or null for any other color syntax. */
 function parseHex(c: string): [number, number, number] | null {
@@ -195,7 +196,7 @@ export function resolveColor(theme: Theme, value: string | undefined | null): st
   if (isColorToken(name)) {
     const c = theme.colors[name]
     if (variant === 'ink') return tokenInk(c.solid, theme.text)
-    return variant && has(c, variant) ? c[variant as keyof ThemeColor] : c.solid
+    return variant && own(c, variant) ? c[variant as keyof ThemeColor] : c.solid
   }
   const i = value.lastIndexOf('/')
   if (i > 0 && VARIANTS.includes(value.slice(i + 1))) return isRawColor(value.slice(0, i)) ? rawVariant(value.slice(0, i), value.slice(i + 1), theme.text) : theme.text
@@ -210,7 +211,7 @@ function isRawColor(value: string): boolean {
 }
 
 export function resolveFont(value: string): string {
-  return has(FONT_STACKS, value) ? FONT_STACKS[value as FontToken] : value
+  return own(FONT_STACKS, value) ? FONT_STACKS[value as FontToken] : value
 }
 
 /** CSS custom properties for a theme (the SVG renderer references these, so theme switches are free). */
@@ -253,5 +254,5 @@ export function colorToCss(value: string | undefined | null): string {
 }
 
 export function fontToCss(value: string): string {
-  return has(FONT_STACKS, value) ? `var(--cf-font-${value})` : value
+  return own(FONT_STACKS, value) ? `var(--cf-font-${value})` : value
 }

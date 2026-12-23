@@ -44,13 +44,15 @@ export function getStrokePoints(input: VecLike[], o: StrokeOptions): StrokePoint
   for (let i = 1; i < pts.length; i++) {
     const raw = pts[i]!
     const point = i === pts.length - 1 && o.last ? Vec.clone(raw) : Vec.lrp(prev.point, raw, t)
-    if (Vec.equals(prev.point, point, 0.01)) continue
-    const distance = Vec.dist(point, prev.point)
+    const dx = prev.point.x - point.x
+    const dy = prev.point.y - point.y
+    if (Math.abs(dx) <= 0.01 && Math.abs(dy) <= 0.01) continue
+    const distance = Math.hypot(dx, dy)
     running += distance
     const sp: StrokePoint = {
       point,
       pressure: pressureOf(raw),
-      vector: Vec.uni(Vec.sub(prev.point, point)),
+      vector: { x: dx / distance, y: dy / distance },
       distance,
       runningLength: running,
     }
@@ -94,10 +96,23 @@ export function getStrokeOutline(input: VecLike[], o: StrokeOptions): VecLike[] 
     radius = Math.max(0.01, radiusFor(pressure))
     prevPressure = pressure
     const next = pts[i + 1]?.vector ?? vector
-    const dir = Vec.uni(Vec.add(vector, next))
-    const per = Vec.per(Vec.equals(dir, { x: 0, y: 0 }) ? vector : dir)
-    const l = Vec.add(point, Vec.mul(per, radius))
-    const r = Vec.sub(point, Vec.mul(per, radius))
+    // Across the direction of travel (the mean of the way in and the way out), by the radius.
+    let dx = vector.x + next.x
+    let dy = vector.y + next.y
+    const len = Math.hypot(dx, dy)
+    if (len !== 0) {
+      dx /= len
+      dy /= len
+    }
+    // A stroke that doubles back on itself has no mean direction.
+    if (Math.abs(dx) <= 1e-6 && Math.abs(dy) <= 1e-6) {
+      dx = vector.x
+      dy = vector.y
+    }
+    dx *= radius
+    dy *= radius
+    const l = { x: point.x + dy, y: point.y - dx }
+    const r = { x: point.x - dy, y: point.y + dx }
     if (i === 0 || i === pts.length - 1 || Vec.dist2(left[left.length - 1]!, l) > minDist) left.push(l)
     if (i === 0 || i === pts.length - 1 || Vec.dist2(right[right.length - 1]!, r) > minDist) right.push(r)
   }

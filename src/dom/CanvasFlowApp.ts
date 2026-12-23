@@ -212,6 +212,7 @@ export function createCanvasFlow(container: HTMLElement, options: CanvasFlowOpti
   // Grid (CSS backgrounds: zero DOM per dot)
 
   let gridKey = ''
+  let gridImage = ''
   const renderGrid = () => {
     const mode = editor.state.grid
     const cam = editor.camera
@@ -225,18 +226,19 @@ export function createCanvasFlow(container: HTMLElement, options: CanvasFlowOpti
     const key = `${mode}|${cam.x}|${cam.y}|${cam.z}|${size0}`
     if (key === gridKey) return
     gridKey = key
-    if (mode === 'none') {
-      grid.style.backgroundImage = 'none'
-      return
-    }
+    const image =
+      mode === 'none'
+        ? 'none'
+        : mode === 'dots'
+          ? `radial-gradient(circle at 0.5px 0.5px, var(--cf-grid) 1px, transparent 1.2px)`
+          : ['right', 'bottom'].map((to) => `linear-gradient(to ${to}, var(--cf-grid) 1px, transparent 1px)`).join(', ')
+    // The picture depends on the mode alone: a camera move only shifts and scales it.
+    if (image !== gridImage) grid.style.backgroundImage = gridImage = image
+    if (mode === 'none') return
     const ox = (cam.x * cam.z) % size
     const oy = (cam.y * cam.z) % size
     grid.style.backgroundSize = `${size}px ${size}px`
     grid.style.backgroundPosition = `${ox}px ${oy}px`
-    grid.style.backgroundImage =
-      mode === 'dots'
-        ? `radial-gradient(circle at 0.5px 0.5px, var(--cf-grid) 1px, transparent 1.2px)`
-        : `linear-gradient(to right, var(--cf-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--cf-grid) 1px, transparent 1px)`
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -252,7 +254,7 @@ export function createCanvasFlow(container: HTMLElement, options: CanvasFlowOpti
     frame = null
     applyTheme()
     renderGrid()
-    renderer.render()
+    const more = renderer.render(true)
     overlay.render()
     textEditor.sync()
     const c = editor.state.cursor
@@ -265,10 +267,11 @@ export function createCanvasFlow(container: HTMLElement, options: CanvasFlowOpti
       lastAnnouncement = editor.state.announcement
       live.textContent = lastAnnouncement
     }
-    root.dataset.tool = editor.state.toolId
-    root.dataset.readonly = String(editor.state.readonly)
-    // Laser trails keep fading while visible.
-    if (editor.state.laser.length) invalidate()
+    if (root.dataset.tool !== editor.state.toolId) root.dataset.tool = editor.state.toolId
+    const readonly = String(editor.state.readonly)
+    if (root.dataset.readonly !== readonly) root.dataset.readonly = readonly
+    // Laser trails keep fading while visible, and shapes just outside the view are mounted over the next frames.
+    if (more || editor.state.laser.length) invalidate()
   }
   const invalidate = () => {
     if (frame === null && !destroyed) frame = win.requestAnimationFrame(paint)

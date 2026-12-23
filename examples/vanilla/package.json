@@ -8,9 +8,6 @@
     "build": "vite build",
     "preview": "vite preview --port 4173"
   },
-  "dependencies": {
-    "canvasflow": "*"
-  },
   "devDependencies": {
     "vite": "^8.3.5"
   }

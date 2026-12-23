@@ -25,6 +25,8 @@ export type TextShape = ShapeRecord<TextProps, 'text'>
 
 export class TextShapeUtil extends ShapeUtil<TextShape> {
   static override type = 'text'
+  /** @internal */
+  static pureOutline = true
 
   getDefaultProps(): TextProps {
     return { text: '', color: 'black', font: 'hand', fontSize: 24, align: 'start', dir: 'auto', autoSize: true, w: 8 }

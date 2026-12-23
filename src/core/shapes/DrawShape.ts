@@ -64,6 +64,8 @@ function nextStrokeScale(current: number | undefined, info: ResizeInfo): number 
 
 export class DrawShapeUtil extends ShapeUtil<DrawShape> {
   static override type = 'draw'
+  /** @internal */
+  static pureOutline = true
 
   override sanitizeProps(props: DrawProps): DrawProps {
     const points = validPoints(props.points)
@@ -147,6 +149,8 @@ export class DrawShapeUtil extends ShapeUtil<DrawShape> {
 
 export class HighlightShapeUtil extends ShapeUtil<HighlightShape> {
   static override type = 'highlight'
+  /** @internal */
+  static pureOutline = true
 
   override sanitizeProps(props: HighlightProps): HighlightProps {
     const points = validPoints(props.points)

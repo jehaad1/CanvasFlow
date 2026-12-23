@@ -1,3 +1,4 @@
+import { own } from '../utils/own'
 import type { AnyRecord } from '../store/records'
 import type { RecordsDiff } from '../store/diff'
 import { deepEqual, isShallow } from '../store/diff'
@@ -25,7 +26,6 @@ type Flat = Record<string, unknown>
  * stamp would be rejected as invalid, so edits would silently stop). Valid clocks are integers in `[0, MAX_CLOCK)`.
  */
 const MAX_CLOCK = 2 ** 48
-const hasOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 
 function validStamp(s: unknown): s is Stamp {
   const x = s as Stamp | null
@@ -84,11 +84,13 @@ const isTagShaped = (v: unknown): v is Record<string, unknown> =>
  * (`{__cfNull:{v}}`) so it can never be read back as `null`.
  */
 function encodeField(v: unknown): unknown {
+  if (typeof v !== 'object') return v
   if (v === null) return { [NULL_TAG_KEY]: true }
   return isTagShaped(v) ? { [NULL_TAG_KEY]: { v } } : v
 }
 /** Decode a stored field value: tag → real `null`; wire `null`/`undefined` → absent (returns undefined). */
 function decodeField(v: unknown): unknown {
+  if (typeof v !== 'object') return v
   if (v === null) return undefined
   if (!isTagShaped(v)) return v
   const inner = v[NULL_TAG_KEY]
@@ -98,13 +100,7 @@ function decodeField(v: unknown): unknown {
 }
 
 /** A stored field value → its protocol v1 form: the null tag becomes a plain `null` (cleared), a wrapped lookalike is unwrapped. */
-function legacyField(v: unknown): unknown {
-  if (!isTagShaped(v)) return v
-  const inner = v[NULL_TAG_KEY]
-  if (inner === true) return null
-  if (inner && typeof inner === 'object' && 'v' in inner) return (inner as { v: unknown }).v
-  return v
-}
+const legacyField = (v: unknown): unknown => (isTagShaped(v) ? decodeField(v) : v)
 function legacyFields(fields: unknown): unknown {
   if (!fields || typeof fields !== 'object') return fields
   const out: Record<string, unknown> = {}
@@ -129,18 +125,36 @@ export function toLegacyState(state: SyncDocState): SyncDocState {
   return { ...state, records }
 }
 
+/**
+ * Field names repeat on every record, and building one (`'props.' + 'w'`, or cutting it back) costs more than what is done with
+ * it: each is made once and looked up after that. Names come off the wire, so the tables stop growing at a fixed size.
+ */
+const names = <T>(make: (k: string) => T): ((k: string) => T) => {
+  const made = new Map<string, T>()
+  return (k) => {
+    let v = made.get(k)
+    if (v === undefined) {
+      v = make(k)
+      if (made.size < 2000) made.set(k, v)
+    }
+    return v
+  }
+}
+const FLAT_KEY = { props: /* @__PURE__ */ names((k) => `props.${k}`), meta: /* @__PURE__ */ names((k) => `meta.${k}`) }
+/** Flat field name → its key inside `props` or `meta` (null: a field of the record itself). */
+const subKey = /* @__PURE__ */ names((k) => (k.startsWith('props.') ? k.slice(6) : k.startsWith('meta.') ? k.slice(5) : null))
+
 /** Record → flat field map ("props.w", "meta.name", "x"…). */
 export function flattenRecord(r: AnyRecord): Flat {
   const out: Flat = {}
   const rec = r as unknown as Record<string, unknown>
   for (const k in rec) {
-    if (k === 'id' || !hasOwn(rec, k)) continue
+    if (k === 'id' || !own(rec, k)) continue
     const v = rec[k]
     if ((k === 'props' || k === 'meta') && v && typeof v === 'object' && !Array.isArray(v)) {
       out[k] = '{}'
       const sub = v as Record<string, unknown>
-      const prefix = k + '.'
-      for (const pk in sub) if (hasOwn(sub, pk)) out[prefix + pk] = encodeField(sub[pk])
+      for (const pk in sub) if (own(sub, pk)) out[FLAT_KEY[k](pk)] = encodeField(sub[pk])
     } else out[k] = encodeField(v)
   }
   return out
@@ -149,17 +163,16 @@ export function flattenRecord(r: AnyRecord): Flat {
 export function unflattenRecord(id: string, flat: Flat): AnyRecord {
   const out: Record<string, unknown> = { id }
   for (const k in flat) {
-    if (!hasOwn(flat, k)) continue
-    const v = flat[k]
-    const dot = k.indexOf('.')
-    const top = dot > 0 ? k.slice(0, dot) : ''
-    if (top === 'props' || top === 'meta') {
-      const dv = decodeField(v)
-      if (dv !== undefined) ((out[top] as Record<string, unknown>) ?? (out[top] = {}))[k.slice(dot + 1)] = dv
+    if (!own(flat, k)) continue
+    const sub = subKey(k)
+    if (sub !== null) {
+      const dv = decodeField(flat[k])
+      const top = k.charCodeAt(0) === 112 ? 'props' : 'meta'
+      if (dv !== undefined) ((out[top] as Record<string, unknown>) ?? (out[top] = {}))[sub] = dv
     } else if (k === 'props' || k === 'meta') {
       if (!out[k]) out[k] = {}
     } else {
-      const dv = decodeField(v)
+      const dv = decodeField(flat[k])
       if (dv !== undefined) out[k] = dv
     }
   }
@@ -194,11 +207,6 @@ export class SyncDoc {
     const now = Number.isSafeInteger(this.clock) && this.clock >= 0 ? Math.min(this.clock, MAX_CLOCK - 1) : 0
     this.clock = Math.min(now + 1, MAX_CLOCK - 1)
     return { c: this.clock, id: this.clientId }
-  }
-
-  private observe(s: Stamp) {
-    // Callers pass validated stamps; the check keeps the clock inside the range even if one slips through.
-    if (s.c > this.clock && s.c < MAX_CLOCK) this.clock = s.c
   }
 
   isAlive(id: string): boolean {
@@ -243,32 +251,22 @@ export class SyncDoc {
   /** Convert a local diff into ops (and record them in the replica). */
   fromLocalDiff(diff: RecordsDiff): SyncOp[] {
     const ops: SyncOp[] = []
+    const write = (op: SyncOp) => {
+      this.applyOp(op)
+      ops.push(op)
+    }
     for (const id in diff.added) {
       if (id === '__proto__') continue
       const rec = diff.added[id]! as AnyRecord
       const stamp = this.tick()
       const values = flattenRecord(rec)
-      const fields: Record<string, [unknown, Stamp]> = {}
       const prev = this.states.get(id)
-      if (prev) {
-        // Known id (deleted, or created before): clear fields that no longer exist and merge like any op.
-        for (const k in prev.values) if (!hasOwn(values, k)) values[k] = null
-        for (const k in values) fields[k] = [values[k], stamp]
-        this.applyOp({ t: 'put', id, create: stamp, fields })
-      } else {
-        // New id, the common case: store it directly (same result as merging the op into an empty state).
-        const stamps: Record<string, Stamp> = {}
-        const stored: Flat = {}
-        for (const k in values) {
-          const v = values[k]
-          fields[k] = [v, stamp]
-          if (!validField(k) || (v && typeof v === 'object' && !isShallow(v))) continue
-          stamps[k] = stamp
-          stored[k] = v
-        }
-        this.states.set(id, { values: stored, stamps, create: stamp })
-      }
-      ops.push({ t: 'put', id, create: stamp, fields })
+      // Known id (deleted, or created before): clear the fields that no longer exist.
+      if (prev) for (const k in prev.values) if (!own(values, k)) values[k] = null
+      // Starts as a copy, filled in below: the same keys at once are cheaper than one by one.
+      const fields = { ...values } as Record<string, [unknown, Stamp]>
+      for (const k in values) fields[k] = [values[k], stamp]
+      write({ t: 'put', id, create: stamp, fields })
     }
     for (const id in diff.updated) {
       if (id === '__proto__') continue
@@ -278,87 +276,99 @@ export class SyncDoc {
       const stamp = this.tick()
       const fields: Record<string, [unknown, Stamp]> = {}
       let count = 0
-      for (const k in a) {
-        if (!hasOwn(a, k)) continue
-        const bv = hasOwn(b, k) ? b[k] : undefined
-        if (a[k] !== bv && !deepEqual(a[k], bv)) {
-          fields[k] = [bv === undefined ? null : bv, stamp]
-          count++
-        }
-      }
-      for (const k in b) {
-        if (!hasOwn(b, k) || hasOwn(a, k)) continue
-        const bv = b[k]
-        if (bv !== undefined) {
-          fields[k] = [bv, stamp]
-          count++
-        }
+      for (const k in { ...a, ...b }) {
+        const bv = own(b, k) ? b[k] : undefined
+        if (own(a, k) ? a[k] === bv || deepEqual(a[k], bv) : bv === undefined) continue
+        fields[k] = [bv === undefined ? null : bv, stamp]
+        count++
       }
       if (!count) continue
       // Unknown to the replica (e.g. created before sync started): send the full record.
       if (!this.states.get(id)?.create) {
         const all: Record<string, [unknown, Stamp]> = {}
         for (const k in b) all[k] = [b[k], stamp]
-        const op: SyncOp = { t: 'put', id, create: stamp, fields: all }
-        this.applyOp(op)
-        ops.push(op)
-        continue
-      }
-      const op: SyncOp = { t: 'patch', id, fields }
-      this.applyOp(op)
-      ops.push(op)
+        write({ t: 'put', id, create: stamp, fields: all })
+      } else write({ t: 'patch', id, fields })
     }
     for (const id in diff.removed) {
-      const op: SyncOp = { t: 'del', id, stamp: this.tick() }
-      this.applyOp(op)
-      ops.push(op)
+      write({ t: 'del', id, stamp: this.tick() })
     }
     return ops
   }
 
-  private applyOp(op: SyncOp): boolean {
-    // Ops come off the wire: anything malformed is dropped, never thrown on.
-    if (!op || typeof op !== 'object' || typeof op.id !== 'string' || op.id === '__proto__') return false
-    if (op.t === 'del' ? !validStamp(op.stamp) : op.t === 'put' ? !validStamp(op.create) : op.t !== 'patch') return false
-    if (op.t !== 'del' && (!op.fields || typeof op.fields !== 'object')) return false
-    let st = this.states.get(op.id)
-    if (!st) this.states.set(op.id, (st = { values: {}, stamps: {} }))
-    let changed = false
-    if (op.t === 'del') {
-      this.observe(op.stamp)
-      if (stampGreater(op.stamp, st.deleted)) {
-        st.deleted = op.stamp
-        changed = true
-      }
-      this.track(st)
-      return changed
+  /** The last stamp accepted off the wire: an op's fields share one, so it is checked, and kept in memory, once. */
+  private last: Stamp = { c: NaN, id: '' }
+
+  /**
+   * A stamp off the wire as this replica keeps it (and the clock past it), or undefined when it is not one. Only `c` and `id` are kept:
+   * anything else on it would be stored, saved and sent on with every copy of the document, past the depth cap that values have.
+   */
+  private accept(s: unknown): Stamp | undefined {
+    const { last } = this
+    const x = s as Stamp | null
+    if (!x || x.c !== last.c || x.id !== last.id) {
+      if (!validStamp(x)) return
+      this.last = { c: x.c, id: x.id }
     }
-    if (op.t === 'put') {
-      this.observe(op.create)
-      if (stampGreater(op.create, st.create)) {
-        st.create = op.create
-        changed = true
-      }
-    }
-    const opFields = op.fields
-    for (const k in opFields) {
-      if (!hasOwn(opFields, k)) continue
-      const f = opFields[k]
+    if (this.last.c > this.clock) this.clock = this.last.c
+    return this.last
+  }
+
+  /**
+   * Merge what a `put` (with `create`) or a `patch` (without) says about a record. The fields come as `[value, stamp]` pairs (an op),
+   * or as values with their stamps beside them (a state). A record that nothing was accepted for is not remembered: it would be
+   * room in memory, in the file and in every joiner's copy that no change ever accounted for.
+   */
+  private applyFields(id: unknown, create: unknown, fields: unknown, beside?: Record<string, unknown>): boolean {
+    if (typeof id !== 'string' || id === '__proto__' || !fields || typeof fields !== 'object') return false
+    const made = this.accept(create)
+    if (!made && create !== undefined) return false
+    const all = fields as Flat
+    const known = this.states.get(id)
+    // The first word of a record has nothing to compare with. Its maps start as copies, which is cheaper than key by key.
+    const st: RecordState = known ?? { values: { ...all }, stamps: { ...all } as Record<string, Stamp> }
+    let changed = stampGreater(made, st.create)
+    if (changed) st.create = made
+    for (const k in all) {
+      if (!own(all, k)) continue
+      const f = all[k] as unknown[]
+      const val = beside ? f : Array.isArray(f) ? f[0] : undefined
       // A value nested tens of thousands deep would make saving, syncing and comparing it overflow the stack, for every replica.
-      if (!validField(k) || !Array.isArray(f) || !validStamp(f[1])) continue
-      const val = f[0]
-      if (val && typeof val === 'object' && !isShallow(val)) continue
-      const s = f[1]
-      this.observe(s)
-      const cur = hasOwn(st.stamps, k) ? st.stamps[k] : undefined
-      if (stampGreater(s, cur) || (cur && s.c === cur.c && s.id === cur.id && valueWins(val, st.values[k]))) {
+      const ok = validField(k) && (beside || Array.isArray(f)) && !(val && typeof val === 'object' && !isShallow(val))
+      const s = ok && this.accept(beside ? beside[k] : f[1])
+      const cur = known && own(st.stamps, k) ? st.stamps[k] : undefined
+      if (s && (stampGreater(s, cur) || (cur && s.c === cur.c && s.id === cur.id && valueWins(val, st.values[k])))) {
         st.stamps[k] = s
         st.values[k] = val
         changed = true
+      } else if (!known) {
+        delete st.values[k]
+        delete st.stamps[k]
       }
     }
+    if (known) this.track(st)
+    else if (changed) this.states.set(id, st)
+    return changed
+  }
+
+  private applyDelete(id: unknown, stamp: unknown): boolean {
+    const s = typeof id === 'string' && id !== '__proto__' && this.accept(stamp)
+    if (!s) return false
+    let st = this.states.get(id as string)
+    if (!st) this.states.set(id as string, (st = { values: {}, stamps: {} }))
+    const changed = stampGreater(s, st.deleted)
+    if (changed) st.deleted = s
     this.track(st)
     return changed
+  }
+
+  private applyOp(op: SyncOp): boolean {
+    // Ops come off the wire: anything malformed is dropped, never thrown on.
+    if (!op || typeof op !== 'object') return false
+    if (op.t === 'del') return this.applyDelete(op.id, op.stamp)
+    // A `put` without a valid creation stamp is malformed (null is never one), a `patch` has none.
+    if (op.t === 'put') return this.applyFields(op.id, op.create ?? null, op.fields)
+    return op.t === 'patch' && this.applyFields(op.id, undefined, op.fields)
   }
 
   /** Date a record's deletion the first time this replica sees it, and forget the date if the record comes back. */
@@ -373,13 +383,14 @@ export class SyncDoc {
    * replica.
    */
   applyRemote(ops: SyncOp[]): { put: AnyRecord[]; remove: string[] } {
+    return this.materialize(this.applyOps(ops))
+  }
+
+  /** `applyRemote` for a replica nobody draws (a server): the ids it changed, without building their records. @internal */
+  applyOps(ops: SyncOp[]): Set<string> {
     const touched = new Set<string>()
-    if (!Array.isArray(ops)) return { put: [], remove: [] }
-    for (let i = 0; i < ops.length; i++) {
-      const op = ops[i]!
-      if (this.applyOp(op)) touched.add(op.id)
-    }
-    return this.materialize(touched)
+    if (Array.isArray(ops)) for (let i = 0; i < ops.length; i++) if (this.applyOp(ops[i]!)) touched.add(ops[i]!.id)
+    return touched
   }
 
   materialize(ids: Iterable<string>): { put: AnyRecord[]; remove: string[] } {
@@ -396,9 +407,7 @@ export class SyncDoc {
 
   /** Every live record (used to build the store for a late joiner). */
   getRecords(): AnyRecord[] {
-    const out: AnyRecord[] = []
-    for (const [id, st] of this.states) if (isStateAlive(st)) out.push(unflattenRecord(id, st.values))
-    return out
+    return this.materialize(this.states.keys()).put
   }
 
   /** The whole replica, for the wire or for disk. `{ legacy: true }` writes real `null` fields the protocol v1 way. */
@@ -418,18 +427,19 @@ export class SyncDoc {
    * (only for a snapshot this server wrote itself: from a peer it would let anyone age tombstones out early).
    */
   mergeState(state: SyncDocState, opts: { trustSeen?: boolean } = {}): { put: AnyRecord[]; remove: string[] } {
-    const ops: SyncOp[] = []
+    return this.materialize(this.applyState(state, opts))
+  }
+
+  /** `mergeState`, answering only the ids it changed (see `applyOps`). @internal */
+  applyState(state: SyncDocState, opts: { trustSeen?: boolean } = {}): Set<string> {
     const records = state && typeof state.records === 'object' && state.records ? state.records : {}
+    if (Number.isSafeInteger(state?.clock) && state.clock >= 0 && state.clock < MAX_CLOCK && state.clock > this.clock) this.clock = state.clock
+    const touched = new Set<string>()
     for (const [id, r] of Object.entries(records)) {
       if (!r || typeof r !== 'object' || !r.values || !r.stamps || typeof r.values !== 'object' || typeof r.stamps !== 'object') continue
-      const fields: Record<string, [unknown, Stamp]> = {}
-      for (const [k, v] of Object.entries(r.values)) if (r.stamps[k]) fields[k] = [v, r.stamps[k]!]
-      if (r.create) ops.push({ t: 'put', id, create: r.create, fields })
-      else ops.push({ t: 'patch', id, fields })
-      if (r.deleted) ops.push({ t: 'del', id, stamp: r.deleted })
+      if (this.applyFields(id, r.create || undefined, r.values, r.stamps)) touched.add(id)
+      if (r.deleted && this.applyDelete(id, r.deleted)) touched.add(id)
     }
-    if (Number.isSafeInteger(state?.clock) && state.clock >= 0 && state.clock < MAX_CLOCK && state.clock > this.clock) this.clock = state.clock
-    const result = this.applyRemote(ops)
     if (opts.trustSeen) {
       const now = this.now()
       for (const [id, r] of Object.entries(records)) {
@@ -437,7 +447,7 @@ export class SyncDoc {
         if (st && st.seen !== undefined && r && Number.isFinite(r.deletedSeen) && r.deletedSeen! <= now) st.seen = Math.min(st.seen, r.deletedSeen!)
       }
     }
-    return result
+    return touched
   }
 
   /** Drop tombstones older than the given clock. */

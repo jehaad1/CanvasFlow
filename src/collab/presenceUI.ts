@@ -51,7 +51,7 @@ export function createPresenceLayer(client: CollabClient, opts: PresenceLayerOpt
         const d = e.getShapeUtil(s).getIndicatorPath(s)
         if (!d) continue
         const m = Mat.multiply(ctx.camera, e.getShapePageTransform(s))
-        out.push(`<path d="${d}" transform="${Mat.toCss(m)}" vector-effect="non-scaling-stroke" fill="none" stroke="${color}" stroke-width="2" opacity=".85"/>`)
+        out.push(`<path d="${esc(d)}" transform="${Mat.toCss(m)}" vector-effect="non-scaling-stroke" fill="none" stroke="${color}" stroke-width="2" opacity=".85"/>`)
       }
       // Laser (relative to the sender's clock).
       // A peer that just said hello has no usable clock yet (time is -Infinity until its next presence): no trail to fade.

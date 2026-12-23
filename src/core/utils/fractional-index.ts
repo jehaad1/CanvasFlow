@@ -7,7 +7,8 @@ export type IndexKey = string
 
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const ZERO = '0'
-const SMALLEST_INT = 'A' + /* @__PURE__ */ '0'.repeat(26)
+/** `A` and 26 zeros. Written out: bundlers keep a sum with a call in it, even one marked pure. */
+const SMALLEST_INT = 'A00000000000000000000000000'
 
 function midpoint(a: string, b: string | null): string {
   if (b !== null && a >= b) throw new Error(`${a} >= ${b}`)

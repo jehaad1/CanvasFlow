@@ -99,7 +99,9 @@ const MAX_CACHED_CHARS = 2000
 
 /** Bounded cache in front of a measurer (text layout runs on every geometry computation). */
 export class CachedMeasurer implements TextMeasurer {
-  private cache = new Map<string, number>()
+  /** Widths by font, then text: a key made of both would be built, hashed and kept once more for every text. */
+  private cache = new Map<string, Map<string, number>>()
+  private size = 0
   constructor(
     private inner: TextMeasurer,
     private max = 5000,
@@ -108,16 +110,19 @@ export class CachedMeasurer implements TextMeasurer {
     // The entry cap counts entries, not bytes: a megabyte paragraph kept as a key (5000 of them) is gigabytes. Layout of long text
     // measures it in short pieces, so only a whole unwrapped paragraph reaches this, once per layout.
     if (text.length > MAX_CACHED_CHARS) return this.inner.width(text, font)
-    const key = font + '\u0000' + text
-    const hit = this.cache.get(key)
+    let widths = this.cache.get(font)
+    const hit = widths?.get(text)
     if (hit !== undefined) return hit
     const w = this.inner.width(text, font)
-    if (this.cache.size >= this.max) this.cache.delete(this.cache.keys().next().value!)
-    this.cache.set(key, w)
+    // Full: start over. (Dropping only the oldest keeps nothing useful either once a document needs more than fits.)
+    if (this.size++ >= this.max) this.clear()
+    if (!this.size || !widths) this.cache.set(font, (widths = new Map()))
+    widths.set(text, w)
     return w
   }
   clear() {
     this.cache.clear()
+    this.size = 0
   }
 }
 

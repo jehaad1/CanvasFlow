@@ -184,11 +184,12 @@ export function startServer(opts: ServerOptions = {}) {
    * A room's document serialized for a hello, kept until the document next changes (a replaced or edited document drops it): a room
    * whose clients all reconnect at once serializes it once, not once per client.
    */
-  const snapshots = new WeakMap<SyncDoc, { modern?: string; legacy?: string }>()
-  const snapshotOf = (r: Room, modern: boolean): string => {
+  const snapshots = new WeakMap<SyncDoc, { modern?: Buffer; legacy?: Buffer }>()
+  const snapshotOf = (r: Room, modern: boolean): Buffer => {
     let s = snapshots.get(r.doc)
     if (!s) snapshots.set(r.doc, (s = {}))
-    return modern ? (s.modern ??= JSON.stringify(r.doc.getState())) : (s.legacy ??= JSON.stringify(toLegacyState(r.doc.getState())))
+    // Kept as bytes: every joiner is sent these very ones, instead of a text encoded (and held in its send queue) once each.
+    return modern ? (s.modern ??= Buffer.from(JSON.stringify(r.doc.getState()))) : (s.legacy ??= Buffer.from(JSON.stringify(toLegacyState(r.doc.getState()))))
   }
   if (opts.dataDir) mkdirSync(opts.dataDir, { recursive: true })
 
@@ -254,7 +255,7 @@ export function startServer(opts: ServerOptions = {}) {
     if (path) {
       try {
         const text = readFileSync(path, 'utf8')
-        doc.mergeState(JSON.parse(text) as SyncDocState, { trustSeen: true })
+        doc.applyState(JSON.parse(text) as SyncDocState, { trustSeen: true })
         loaded = Buffer.byteLength(text)
       } catch (err) {
         log(`could not load room ${name}: ${(err as Error).message}`)
@@ -351,11 +352,11 @@ export function startServer(opts: ServerOptions = {}) {
      * that bound reaches the cap. Then the change is applied, measured, and rolled back if it really did not fit; the
      * sender is closed with 1009. Returns whether the change was kept.
      */
-    const fits = (r: Room, raw: string, apply: () => boolean | void): boolean => {
+    const fits = (r: Room, raw: string, apply: () => boolean): boolean => {
       const grow = Buffer.byteLength(raw)
       if (r.bytes + grow <= maxRoomBytes) {
         // A change that turned out to add nothing (a state the room already holds) does not count toward the bound.
-        if (apply() !== false) {
+        if (apply()) {
           r.bytes += grow
           snapshots.delete(r.doc)
         }
@@ -366,7 +367,7 @@ export function startServer(opts: ServerOptions = {}) {
       // text is only the way to learn the size. The size counts the tombstone ages a file keeps, so it is exact for the file
       // and never smaller than what clients are sent.
       const before = r.doc.getState({ seen: true })
-      apply()
+      if (!apply()) return true
       snapshots.delete(r.doc)
       const after = Buffer.byteLength(JSON.stringify(r.doc.getState({ seen: true })))
       if (after <= maxRoomBytes) {
@@ -376,7 +377,7 @@ export function startServer(opts: ServerOptions = {}) {
       // Too big: put the document back as it was.
       r.bytes = Buffer.byteLength(JSON.stringify(before))
       const restored = new SyncDoc(`server:${name}`)
-      restored.mergeState(before, { trustSeen: true })
+      restored.applyState(before, { trustSeen: true })
       r.doc = restored
       log(`room ${name} would pass ${maxRoomBytes} bytes: dropped a message and closed its sender`)
       ws.close(1009, 'room too large')
@@ -460,14 +461,23 @@ export function startServer(opts: ServerOptions = {}) {
             // `server: true` tells the client this is the merged replica, so it need not answer other hellos with its own. A hello
             // without `v` is a protocol v1 peer, which gets the state in its own encoding (no null tag).
             // The state is the room's cached JSON, spliced in: the rest of the message is a Message with `state` as below.
-            ws.send(`{"t":"state","from":${JSON.stringify(`server:${name}`)},"to":${JSON.stringify(msg.from)},"state":${snapshotOf(room, isModernVersion(msg.v))},"v":${PROTOCOL_VERSION},"server":true}`)
+            ws.sendParts([
+              Buffer.from(`{"t":"state","from":${JSON.stringify(`server:${name}`)},"to":${JSON.stringify(msg.from)},"state":`),
+              snapshotOf(room, isModernVersion(msg.v)),
+              Buffer.from(`,"v":${PROTOCOL_VERSION},"server":true}`),
+            ])
             // The key travels no further than this server.
             broadcast('key' in msg ? JSON.stringify({ ...msg, key: undefined }) : raw)
             break
           case 'ops':
-            if (!fits(room, raw, () => void room!.doc.applyRemote(msg.ops))) return
-            scheduleSave(room)
-            broadcast(raw)
+            {
+              // Ops that change nothing (sent again after a reconnect, or older than what the room holds) are not worth measuring, saving,
+              // or serializing the room again for the next joiner. They are still relayed.
+              let changed = false
+              if (!fits(room, raw, () => (changed = room!.doc.applyOps(msg.ops).size > 0))) return
+              if (changed) scheduleSave(room)
+              broadcast(raw)
+            }
             break
           case 'state':
             // A directed state is one peer's answer to another's hello, and the server already answered that hello. It is not relayed,
@@ -476,19 +486,12 @@ export function startServer(opts: ServerOptions = {}) {
             {
               // Peers already hold whatever the room held before this state, so only the records it changed are relayed: a client that
               // reconnects with a replica the room already has costs nothing, instead of the whole document sent to every peer.
-              let changed: string[] = []
-              if (
-                !fits(room, raw, () => {
-                  const r = room!.doc.mergeState(msg.state)
-                  changed = r.put.map((p) => p.id).concat(r.remove)
-                  return changed.length > 0
-                })
-              )
-                return
-              if (!changed.length) break
+              let changed = new Set<string>()
+              if (!fits(room, raw, () => (changed = room!.doc.applyState(msg.state)).size > 0)) return
+              if (!changed.size) break
               scheduleSave(room)
               const all = msg.state.records
-              if (changed.length >= Object.keys(all).length) broadcast(raw)
+              if (changed.size >= Object.keys(all).length) broadcast(raw)
               else {
                 const records: SyncDocState['records'] = {}
                 for (const id of changed) if (Object.prototype.hasOwnProperty.call(all, id)) records[id] = all[id]!

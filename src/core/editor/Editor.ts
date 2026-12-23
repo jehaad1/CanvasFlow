@@ -1,3 +1,4 @@
+import { own } from '../utils/own'
 import type { BoxLike, SelectionHandle } from '../math/box'
 import { Box } from '../math/box'
 import type { MatLike } from '../math/mat'
@@ -12,8 +13,8 @@ import type { StoreChange } from '../store/Store'
 import { History } from '../store/History'
 import type { HistoryState } from '../store/History'
 import type { RecordsDiff } from '../store/diff'
-import { isDiffEmpty, isShallow } from '../store/diff'
-import { SpatialGrid } from './spatial'
+import { isShallow } from '../store/diff'
+import { BoundsIndex } from './spatial'
 import type { AnyRecord, AssetRecord, BindingRecord, DocumentRecord, PageRecord, ShapeRecord } from '../store/records'
 import { DOCUMENT_ID, isShape } from '../store/records'
 import { Emitter } from '../utils/emitter'
@@ -108,6 +109,16 @@ export interface EditorOptions {
   assets?: import('../persistence').AssetStore
 }
 
+/** What is known about one shape record. */
+interface Measured {
+  shape: ShapeRecord
+  geo?: Geometry
+  /** The outline came from the props alone, so it stays true for a record that only moved. */
+  keep?: boolean
+  body?: BoxLike
+  visual?: BoxLike
+}
+
 /** A page with nothing on it. */
 const blankPage = (id: string, name: string, index: string): PageRecord => ({ id, typeName: 'page', name, index, background: '', meta: {} })
 /**
@@ -129,6 +140,28 @@ function filledAround(geo: Geometry, p: VecLike, depth = 0): boolean {
   return geo.isClosed && geo.isFilled && pointInPolygon(p, geo.vertices)
 }
 
+/** Page-space box around a local box of `shape`: the smallest one that holds its four corners where the shape's position and turn put them. */
+function pageBox(shape: ShapeRecord, b: BoxLike): BoxLike {
+  const cos = shape.rotation ? Math.cos(shape.rotation) : 1
+  const sin = shape.rotation ? Math.sin(shape.rotation) : 0
+  const c = shape.rotation ? -sin : 0
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < 4; i++) {
+    const lx = i === 1 || i === 2 ? b.x + b.w : b.x
+    const ly = i > 1 ? b.y + b.h : b.y
+    const x = cos * lx + c * ly + shape.x
+    const y = sin * lx + cos * ly + shape.y
+    if (x < minX) minX = x
+    if (y < minY) minY = y
+    if (x > maxX) maxX = x
+    if (y > maxY) maxY = y
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
 /** Paint order among siblings: by fractional index, ties by id so every replica agrees. */
 function byPaintOrder(a: ShapeRecord, b: ShapeRecord): number {
   return compareIndex(a.index, b.index) || (a.id < b.id ? -1 : 1)
@@ -147,7 +180,7 @@ function findSorted(list: ShapeRecord[], shape: ShapeRecord): number {
 }
 
 function ownEntry<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined
+  return own(map, key) ? map[key] : undefined
 }
 
 /** Frames inside frames are drawn, listed and exported down to this depth; anything deeper is not reached (a hostile document could nest without end). */
@@ -289,13 +322,21 @@ export class Editor {
   private utils = new Map<string, ShapeUtil<any>>()
   private _state: InstanceState
   private measurer: CachedMeasurer
-  private geometryCache = new WeakMap<ShapeRecord, Geometry>()
-  private boundsCache = new WeakMap<ShapeRecord, BoxLike>()
-  private visualBoundsCache = new WeakMap<ShapeRecord, BoxLike>()
+  /** What was measured of each shape in the document, by id; an entry answers only for the very record it holds, and leaves with the shape. */
+  private measured = new Map<string, Measured>()
+  /**
+   * The same by record: for those the document does not hold (a gesture's snapshot, a preview, an old version out of the history), and
+   * for outlines the props do not settle. Such a record keeps the one outline it was measured with, also when undo brings it back.
+   */
+  private measuredLoose = new WeakMap<ShapeRecord, Measured>()
+  /** Index of the topmost child per parent that was asked for, kept exact as records change (also inside a transaction). */
+  private lastChild = new Map<string, string | null>()
   private renderCache = new WeakMap<object, { key: string; node: RenderNode | null }>()
+  /** Assets written since the last change was handled (see `dropGeometryOfAssets`). */
+  private changedAssets = new Set<string>()
   private childCache: { version: number; map: Map<string, ShapeRecord[]> } | null = null
-  private renderingCache: { version: number; pageId: string; list: ShapeRecord[]; pos?: Map<string, number> } | null = null
-  private spatial: { pageId: string; version: number; grid: SpatialGrid } | null = null
+  private renderingCache: { version: number; pageId: string; list: ShapeRecord[]; pos?: Map<string, number>; at?: number[] } | null = null
+  private spatial: BoundsIndex | null = null
   private gestureSeen = 0
   /** Bindings by the shape they start at and end at; built on first use, then kept exact by `store.onRecord`. Lists are replaced, never edited, so a list handed out stays as it was. */
   private bindingIndex: { from: Map<string, BindingRecord[]>; to: Map<string, BindingRecord[]> } | null = null
@@ -419,9 +460,28 @@ export class Editor {
     for (const T of tools) this.root.children[T.id] = new T(this, this.root)
 
     this.registerSideEffects()
-    this.store.onRecord = (prev, next) => this.trackBinding(prev, next)
-    this.store.onCommit = (change) => {
-      if (change.source === 'user') this.history.record(change.diff)
+    this.store.onRecord = (prev, next) => {
+      // Not for a move: the outline goes on to the new record then.
+      const m = prev && (next as ShapeRecord | undefined)?.props !== (prev as ShapeRecord).props && this.measured.get(prev.id)
+      if (m) {
+        // Undo brings back the very same record: what is known about it waits with it, for as long as the history holds it.
+        this.measuredLoose.set(m.shape, m)
+        this.measured.delete(prev.id)
+      }
+      const from = prev as ShapeRecord | undefined
+      const to = next as ShapeRecord | undefined
+      if (from?.index !== to?.index || from?.parentId !== to?.parentId) {
+        // The topmost one left: look again when asked.
+        if (from && this.lastChild.get(from.parentId) === from.index) this.lastChild.delete(from.parentId)
+        const last = to && this.lastChild.get(to.parentId)
+        if (last !== undefined && (last === null || compareIndex(to!.index, last) > 0)) this.lastChild.set(to!.parentId, to!.index)
+      }
+      const { id, typeName } = (next ?? prev)!
+      if (typeName === 'asset') this.changedAssets.add(id)
+      this.trackBinding(prev, next)
+    }
+    this.store.onCommit = (change, again) => {
+      if (change.source === 'user') this.history.record(change.diff, again)
     }
     this.store.listen((change) => this.onStoreChange(change))
 
@@ -621,6 +681,12 @@ export class Editor {
     if (!keys.length) return
     const next = { ...prev, ...partial }
     this._state = next
+    // Text without a direction of its own is laid out in this one.
+    if (next.direction !== prev.direction) {
+      this.measured.clear()
+      this.measuredLoose = new WeakMap()
+      this.spatial = null
+    }
     this.stateDeliveries.push({ prev, next, keys })
     // A listener that changes state while one is being told must not have its change delivered inside the outer
     // delivery: the outer listeners still to run would hear the newer event first and see a stale prev/next. The
@@ -722,12 +788,12 @@ export class Editor {
       this.childCache = null
       this.renderingCache = null
     }
-    this.patchSpatial(change.diff, change.version)
-    this.dropGeometryOfAssets(change.diff)
+    this.patchSpatial(change.version)
+    this.dropGeometryOfAssets()
 
     const removed = change.diff.removed
     // Diffs are plain objects: an id such as `constructor` must not count as removed because Object.prototype has that key.
-    const gone = (id: string) => Object.prototype.hasOwnProperty.call(removed, id)
+    const gone = (id: string) => !!ownEntry(removed, id)
     let hasRemovals = false
     for (const _ in removed) {
       hasRemovals = true
@@ -805,15 +871,10 @@ export class Editor {
    * shape record alone, so an asset that arrives or changes after the shape (a peer's two writes in the other order, a late upload)
    * would leave the shape with the outline it had without it. Forget the outline of every shape that names a changed asset.
    */
-  private dropGeometryOfAssets(diff: RecordsDiff<AnyRecord>) {
-    const ids = new Set<string>()
-    const note = (r: AnyRecord | undefined) => {
-      if (r && r.typeName === 'asset') ids.add(r.id)
-    }
-    for (const id in diff.added) note(diff.added[id])
-    for (const id in diff.updated) note(diff.updated[id]?.[1])
-    for (const id in diff.removed) note(diff.removed[id])
+  private dropGeometryOfAssets() {
+    const ids = this.changedAssets
     if (!ids.size) return
+    this.changedAssets = new Set()
     let dropped = false
     for (const shape of this.store.ofType<ShapeRecord>('shape').values()) {
       const props = shape.props as Record<string, unknown> | null
@@ -821,9 +882,8 @@ export class Editor {
       for (const k in props) {
         const v = props[k]
         if (typeof v !== 'string' || !ids.has(v)) continue
-        this.geometryCache.delete(shape)
-        this.boundsCache.delete(shape)
-        this.visualBoundsCache.delete(shape)
+        this.measured.delete(shape.id)
+        this.measuredLoose.delete(shape)
         dropped = true
         break
       }
@@ -902,11 +962,28 @@ export class Editor {
       else map.delete(parentId)
       replacing.delete(parentId)
     }
+    // Many changed at once: walk the list and look each shape up in the diff. Null when `count` were expected and not all were found.
+    const swapped = (list: ShapeRecord[], count: number) => {
+      const out = list.map((s) => {
+        const u = diff.updated[s.id]
+        // Not `!u`: an id such as `constructor` finds something in every object, but never a list.
+        if (!Array.isArray(u)) return s
+        count--
+        return u[1] as ShapeRecord
+      })
+      return count ? null : out
+    }
     // Parents that only had shapes restyled or moved keep paint order: find each shape by its place in the sorted list.
     const copied = new Set<string>()
     for (const [parentId, shapes] of replacing) {
       let list = map.get(parentId)
       if (!list) return false
+      if (shapes.length * 8 > list.length) {
+        const out = swapped(list, shapes.length)
+        if (!out) return false
+        map.set(parentId, out)
+        continue
+      }
       for (const s of shapes) {
         const i = findSorted(list, s)
         if (i < 0) return false
@@ -919,86 +996,51 @@ export class Editor {
     }
     const rc = this.renderingCache
     if (rc && rc.version === v - 1 && !structural && !pageChanged) {
-      const pos = rc.pos ?? new Map(rc.list.map((s, i) => [s.id, i]))
-      const list = rc.list.slice()
-      let ok = true
-      for (const s of moved) {
-        if (s.pageId !== rc.pageId) continue
-        const i = pos.get(s.id)
-        if (i === undefined) ok = false
-        else list[i] = s
+      const here = moved.filter((s) => s.pageId === rc.pageId)
+      let { pos } = rc
+      let list: ShapeRecord[] | null
+      let at: number[] | undefined
+      if (here.length * 8 > rc.list.length) list = swapped(rc.list, here.length)
+      else {
+        // For a few shapes, looking through the list costs less than a table of every place in it.
+        if (here.length > 4) pos ??= new Map(rc.list.map((s, i) => [s.id, i]))
+        list = rc.list.slice()
+        at = here.map((s) => pos?.get(s.id) ?? rc.list.indexOf(diff.updated[s.id]![0] as ShapeRecord))
+        if (at.includes(-1)) list = null
+        else at.forEach((i, j) => (list![i] = here[j]!))
       }
-      this.renderingCache = ok ? { version: v, pageId: rc.pageId, list, pos } : null
+      this.renderingCache = list && { version: v, pageId: rc.pageId, list, pos, at }
     } else this.renderingCache = null
     this.childCache = { version: v, map }
     return true
   }
 
-  /** Keep the spatial index in step with a diff (or drop it when the diff is too large to patch). */
-  private patchSpatial(diff: RecordsDiff<AnyRecord>, v: number) {
-    const sp = this.spatial
-    if (!sp) return
-    if (sp.version !== v - 1) {
-      this.spatial = null
-      return
-    }
-    let n = 0
-    for (const _ in diff.added) n++
-    for (const _ in diff.updated) n++
-    for (const _ in diff.removed) n++
-    if (n > 2000) {
-      this.spatial = null
-      return
-    }
-    try {
-      for (const id in diff.removed) sp.grid.remove(id)
-      const put = (r: AnyRecord) => {
-        if (r.typeName !== 'shape') return
-        const shape = r as ShapeRecord
-        if (shape.pageId === sp.pageId) sp.grid.insert(shape.id, this.getShapeVisualPageBounds(shape)!)
-        else sp.grid.remove(shape.id)
-      }
-      for (const id in diff.added) put(diff.added[id]!)
-      for (const id in diff.updated) put(diff.updated[id]![1])
-      sp.version = v
-    } catch {
-      // A shape whose geometry cannot be computed (malformed remote data) must not break change handling.
-      this.spatial = null
-    }
+  /** After a small change that kept every shape's place, tell the spatial index which places to read again: it need not compare the whole page. */
+  private patchSpatial(v: number) {
+    const rc = this.renderingCache
+    if (rc?.at && rc.at.length <= 500 && rc.version === v && this.spatial?.key === rc.pageId + (v - 1)) this.boundsIndex(rc.list, rc.at)
   }
 
-  /** Paint position of every shape on the current page (index into getCurrentPageRenderingShapes). */
-  private paintPositions(): Map<string, number> {
-    const list = this.getCurrentPageRenderingShapes()
-    const rc = this.renderingCache!
-    return (rc.pos ??= new Map(list.map((s, i) => [s.id, i])))
+  /** The bounds of the shapes on the current page, brought up to date (also inside a transaction: the list is live then). */
+  private boundsIndex(list = this.getCurrentPageRenderingShapes(), at?: number[]): BoundsIndex {
+    const index = (this.spatial ??= new BoundsIndex())
+    const rc = this.renderingCache
+    index.sync(list, (s) => this.getShapeVisualPageBounds(s)!, at)
+    index.key = rc?.list === list ? rc.pageId + rc.version : ''
+    return index
   }
 
-  /**
-   * Shapes whose visual bounds may touch a page box, in paint order (bottom → top). Uses the spatial
-   * index on large pages and falls back to the whole page when it cannot narrow the search.
-   */
+  /** Shapes whose visual bounds may touch a page box, in paint order (bottom → top). */
   getShapesNear(box: BoxLike): ShapeRecord[] {
-    const all = this.getCurrentPageRenderingShapes()
-    // The index (and the paint positions) describe committed state only.
-    if (all.length < 256 || this.hasUncommittedChanges()) return all
-    const pageId = this._state.currentPageId
-    let sp = this.spatial
-    if (!sp || sp.pageId !== pageId || sp.version !== this.store.version) {
-      const grid = new SpatialGrid()
-      for (const s of all) grid.insert(s.id, this.getShapeVisualPageBounds(s)!)
-      sp = this.spatial = { pageId, version: this.store.version, grid }
-    }
-    const ids = sp.grid.query(box)
-    if (!ids || ids.size * 4 > all.length) return all
-    const pos = this.paintPositions()
-    const idx: number[] = []
-    for (const id of ids) {
-      const i = pos.get(id)
-      if (i !== undefined) idx.push(i)
-    }
-    idx.sort((a, b) => a - b)
-    return idx.map((i) => all[i]!)
+    // A little room, so a caller that goes by other bounds of the shape never misses one to rounding.
+    return this.boundsIndex().query(Box.expand(box, 1))
+  }
+
+  /** @internal What a renderer mounts for a page box: every shape that is not hidden and whose visual bounds touch it, in paint order. */
+  getDrawnShapes(box: BoxLike): ShapeRecord[] {
+    return this.boundsIndex()
+      .query(box)
+      .filter((s) => !this.isShapeHidden(s))
   }
 
   /** Cheap emptiness test: stops at the first shape instead of building the page tree. */
@@ -1272,11 +1314,10 @@ export class Editor {
   /** Fonts loaded / measurer changed: recompute geometry and re-render. */
   invalidateGeometry() {
     this.measurer.clear()
-    this.geometryCache = new WeakMap()
+    this.measured.clear()
+    this.measuredLoose = new WeakMap()
     this.selectionGeoCache = null
     this.spatial = null
-    this.boundsCache = new WeakMap()
-    this.visualBoundsCache = new WeakMap()
     this.renderCache = new WeakMap()
     this.notify()
     this.emitter.emit('change', { diff: { added: {}, updated: {}, removed: {} }, source: 'system', version: this.store.version })
@@ -1435,8 +1476,7 @@ export class Editor {
    * commits, so inside a transaction that already wrote something a version-keyed cache is stale.
    */
   private hasUncommittedChanges(): boolean {
-    const p = this.store.pendingDiff
-    return !!p && !isDiffEmpty(p)
+    return this.store.pendingSize > 0
   }
 
   private childIndex(): { map: Map<string, ShapeRecord[]> } {
@@ -1472,7 +1512,9 @@ export class Editor {
 
   /** Every shape nested below `id` (children of frames, at any depth), in paint order; `id` itself is not included. */
   getDescendants(id: string): ShapeRecord[] {
-    return collectTree(this.childIndex().map, id, true)
+    const { map } = this.childIndex()
+    // Gestures ask this of every shape they move, and only frames have children.
+    return map.has(id) ? collectTree(map, id, true) : []
   }
 
   isAncestor(ancestorId: string, shape: ShapeRecord): boolean {
@@ -1488,25 +1530,48 @@ export class Editor {
   // ===========================================================================================
   // Geometry & transforms
 
+  private measure(shape: ShapeRecord): Measured {
+    const m = this.measured.get(shape.id)
+    if (m?.shape === shape) return m
+    const loose = this.store.get(shape.id) !== shape
+    const known = this.measuredLoose.get(shape)
+    if (known) {
+      // Back in the document.
+      if (!loose) this.measured.set(shape.id, known)
+      return known
+    }
+    // A move writes a new record with the same props: the outline stays, only where it lies on the page is new.
+    const same = m?.keep && m.shape.props === shape.props && m.shape.type === shape.type
+    const next: Measured = { shape, geo: same ? m.geo : undefined, keep: same }
+    if (loose) this.measuredLoose.set(shape, next)
+    else this.measured.set(shape.id, next)
+    return next
+  }
+
   getShapeGeometry(shape: ShapeRecord): Geometry {
-    let geo = this.geometryCache.get(shape)
-    if (!geo) {
+    const m = this.measure(shape)
+    if (!m.geo) {
       try {
-        geo = this.getShapeUtil(shape).getGeometry(shape)
+        const util = this.getShapeUtil(shape)
+        const geo = util.getGeometry(shape)
         // Geometry is lazy: a broken outline only fails when its bounds are first asked for, so ask now, where it can be caught.
         // Props of the wrong kind do not always throw: a list of points that is a string gives NaN bounds, which every hit test, snap and selection box would inherit.
         const b = geo.bounds
         if (!Array.isArray(geo.vertices) || !Number.isFinite(b.x + b.y + b.w + b.h)) throw new Error('unusable geometry')
+        m.geo = geo
+        // Asked of the class itself: a subclass may read more than the class it extends, so it has to say so again.
+        // An elbow arrow leaves its shapes by the side that faces the other end, which props do not tell.
+        m.keep = !!ownEntry(util.constructor as never, 'pureOutline') && shape.props.arrowKind !== 'elbow'
       } catch {
         // A record from a file or a collaborator can hold props of the wrong kind; one such shape must not take bounds,
         // hit-testing and the render loop down with it. It becomes a plain box until it is fixed.
         const p = (shape.props ?? {}) as { w?: unknown; h?: unknown }
         const dim = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 100)
-        geo = new Geometry(rectVertices(dim(p.w), dim(p.h)), { isClosed: true, isFilled: true })
+        m.geo = new Geometry(rectVertices(dim(p.w), dim(p.h)), { isClosed: true, isFilled: true })
       }
-      this.geometryCache.set(shape, geo)
+      if (!m.keep) this.measuredLoose.set(shape, m)
     }
-    return geo
+    return m.geo
   }
 
   getShapePageTransform(shape: ShapeRecord): MatLike {
@@ -1517,27 +1582,20 @@ export class Editor {
   getShapePageBounds(shape: ShapeRecord | string): BoxLike | undefined {
     const s = typeof shape === 'string' ? this.getShape(shape) : shape
     if (!s) return undefined
-    let b = this.boundsCache.get(s)
-    if (!b) {
-      const lb = this.getShapeGeometry(s).bodyBounds
-      b = Box.fromPoints(Mat.applyToPoints(this.getShapePageTransform(s), Box.corners(lb)))
-      this.boundsCache.set(s, b)
-    }
-    return b
+    const m = this.measure(s)
+    return (m.body ??= pageBox(s, this.getShapeGeometry(s).bodyBounds))
   }
 
   /** Page bounds including outside labels and stroke (hit-testing, culling, export). */
   getShapeVisualPageBounds(shape: ShapeRecord | string): BoxLike | undefined {
     const s = typeof shape === 'string' ? this.getShape(shape) : shape
     if (!s) return undefined
-    let b = this.visualBoundsCache.get(s)
-    if (!b) {
+    const m = this.measure(s)
+    if (!m.visual) {
       const geo = this.getShapeGeometry(s)
-      const lb = Box.expand(geo.bounds, geo.strokeRadius)
-      b = Box.fromPoints(Mat.applyToPoints(this.getShapePageTransform(s), Box.corners(lb)))
-      this.visualBoundsCache.set(s, b)
+      m.visual = pageBox(s, Box.expand(geo.bounds, geo.strokeRadius))
     }
-    return b
+    return m.visual
   }
 
   getShapesPageBounds(shapes: ShapeRecord[]): BoxLike | null {
@@ -1550,6 +1608,9 @@ export class Editor {
   }
 
   pageToLocal(shape: ShapeRecord, point: VecLike): VecLike {
+    const { x, y } = shape
+    // Not turned: the same sums as the matrices below with their ones and zeros worked in (`-0 *` keeps even the sign of a zero).
+    if (!shape.rotation) return { x: point.x + -0 * point.y + (0 * y - x), y: -0 * point.x + point.y + (0 * x - y) }
     return Mat.applyToPoint(Mat.invert(this.getShapePageTransform(shape)), point)
   }
 
@@ -1948,17 +2009,11 @@ export class Editor {
     let hollow: { shape: ShapeRecord; area: number } | null = null
     for (let i = shapes.length - 1; i >= 0; i--) {
       const s = shapes[i]!
+      // Most candidates end here, so this comes first.
+      if (!Box.containsPoint(this.getShapeVisualPageBounds(s)!, point, margin)) continue
       if ((!opts.includeLocked && s.locked) || this.isShapeHidden(s)) continue
       if (opts.filter && !opts.filter(s)) continue
-      const bounds = this.getShapeVisualPageBounds(s)!
-      if (!Box.containsPoint(bounds, point, margin)) continue
-      // Clipped by every enclosing frame, not just the nearest.
-      let clipped = false
-      for (let f = s.parentId !== s.pageId ? this.getShape(s.parentId) : undefined; f && !clipped; f = f.parentId !== f.pageId ? this.getShape(f.parentId) : undefined) {
-        const fb = this.getShapePageBounds(f)
-        if (fb && !Box.containsPoint(fb, point)) clipped = true
-      }
-      if (clipped) continue
+      if (this.isClippedAway(s, { x: point.x, y: point.y, w: 0, h: 0 })) continue
       const geo = this.getShapeGeometry(s)
       const lp = this.pageToLocal(s, point)
       const d = geo.distanceToPoint(lp, opts.hitInside ?? true)
@@ -1995,8 +2050,8 @@ export class Editor {
     const shapes = this.getShapesNear(pointBox)
     for (let i = shapes.length - 1; i >= 0; i--) {
       const s = shapes[i]!
-      if ((opts.includeLocked === false && s.locked) || this.isShapeHidden(s)) continue
       if (!Box.containsPoint(this.getShapeVisualPageBounds(s)!, point, margin)) continue
+      if ((opts.includeLocked === false && s.locked) || this.isShapeHidden(s)) continue
       if (this.isClippedAway(s, pointBox)) continue
       const geo = this.getShapeGeometry(s)
       if (geo.hitTestPoint(this.pageToLocal(s, point), margin, opts.hitInside ?? true)) out.push(s)
@@ -2023,10 +2078,11 @@ export class Editor {
   /** Shapes inside/touching a page box. */
   getShapesInBox(box: BoxLike, mode: 'touch' | 'contain' = 'touch'): ShapeRecord[] {
     const out: ShapeRecord[] = []
+    const corners = Box.corners(box)
     for (const s of this.getShapesNear(box)) {
-      if (s.locked || this.isShapeHidden(s)) continue
       const b = this.getShapeVisualPageBounds(s)!
       if (!Box.collides(b, box)) continue
+      if (s.locked || this.isShapeHidden(s)) continue
       if (this.isClippedAway(s, box)) continue
       if (mode === 'contain') {
         if (Box.contains(box, b)) out.push(s)
@@ -2037,8 +2093,7 @@ export class Editor {
         continue
       }
       // Exact test in local space (box becomes a rotated polygon).
-      const inv = Mat.invert(this.getShapePageTransform(s))
-      const poly = Mat.applyToPoints(inv, Box.corners(box))
+      const poly = corners.map((c) => this.pageToLocal(s, c))
       const geo = this.getShapeGeometry(s)
       const util = this.getShapeUtil(s)
       if (util.isContainer(s)) {
@@ -2046,7 +2101,7 @@ export class Editor {
         if (geo.intersectsPolyline(poly, true)) out.push(s)
         continue
       }
-      if (geo.intersectsPolyline(poly, true) || geo.vertices.some((v) => pointInPolygon(v, poly)) || filledAround(geo, poly[0]!)) out.push(s)
+      if (geo.vertices.some((v) => pointInPolygon(v, poly)) || geo.intersectsPolyline(poly, true) || filledAround(geo, poly[0]!)) out.push(s)
     }
     return out
   }
@@ -2061,9 +2116,8 @@ export class Editor {
       if (!Box.collides(this.getShapeVisualPageBounds(s)!, box)) continue
       if (this.isClippedAway(s, box)) continue
       const verts = this.getShapePageVertices(s)
-      const geo = this.getShapeGeometry(s).transform(this.getShapePageTransform(s))
       if (verts.every((v) => pointInPolygon(v, poly))) out.push(s)
-      else if (geo.intersectsPolyline(poly, true) && verts.some((v) => pointInPolygon(v, poly))) out.push(s)
+      else if (verts.some((v) => pointInPolygon(v, poly)) && this.getShapeGeometry(s).transform(this.getShapePageTransform(s)).intersectsPolyline(poly, true)) out.push(s)
     }
     return out
   }
@@ -2258,6 +2312,7 @@ export class Editor {
         const records: ShapeRecord[] = []
         const lastIndexByParent = new Map<string, string | null>()
         const batchById = new Map<string, (typeof partials)[number]>()
+        const stylesByType = new Map<string, Record<string, unknown>>()
         for (const q of partials) if (q.id) batchById.set(q.id, q)
         // The page a partial lands on: its parent's page when it has a parent, else its own `pageId` if that page exists, else this one.
         const pageOf = (q: (typeof partials)[number], depth = 0): string | undefined => {
@@ -2293,7 +2348,9 @@ export class Editor {
           lastIndexByParent.set(parentId, index)
           // An id that names a page, the document or any other record would replace it with this shape; `__proto__` cannot be stored at all.
           const id = p.id && p.id !== '__proto__' && (this.store.get(p.id)?.typeName ?? 'shape') === 'shape' ? p.id : createId('shape')
-          const props = { ...(util.getDefaultProps() as object), ...(opts.useStyles !== false ? this.getStylesForType(p.type) : {}), ...cleanPropsPatch(p.props) }
+          let styles = stylesByType.get(p.type)
+          if (!styles) stylesByType.set(p.type, (styles = opts.useStyles !== false ? this.getStylesForType(p.type) : {}))
+          const props = { ...(util.getDefaultProps() as object), ...styles, ...cleanPropsPatch(p.props) }
           records.push({
             typeName: 'shape',
             x: 0,
@@ -2410,15 +2467,8 @@ export class Editor {
    * so the pending diff is folded in (removed or moved-away children only make the bound higher, which is safe).
    */
   private lastChildIndex(parentId: string): string | null {
-    let last = this.getSortedChildren(parentId).at(-1)?.index ?? null
-    const pending = this.store.pendingDiff
-    if (!pending) return last
-    const consider = (r: AnyRecord) => {
-      const s = r as ShapeRecord
-      if (s.typeName === 'shape' && s.parentId === parentId && (last === null || compareIndex(s.index, last) > 0)) last = s.index
-    }
-    for (const id in pending.added) consider(pending.added[id]!)
-    for (const id in pending.updated) consider(pending.updated[id]![1])
+    let last = this.lastChild.get(parentId)
+    if (last === undefined) this.lastChild.set(parentId, (last = this.getSortedChildren(parentId).at(-1)?.index ?? null))
     return last
   }
 
@@ -2711,8 +2761,8 @@ export class Editor {
     if (this._state.editingId === id) return
     this.stopEditing()
     if (this._state.toolId !== 'select') this.setTool('select')
-    // Leaving a tool in the middle of its gesture rolls the gesture back, which can take this shape with it.
-    if (!this.getShape(id)) return
+    // Leaving a tool in the middle of its gesture rolls the gesture back, which can take this shape with it, or go back to another page.
+    if (this.getShape(id)?.pageId !== this._state.currentPageId) return
     if (!this.history.isOpen) this.history.begin('edit text')
     this.setSelectedIds([id])
     this.updateState({ editingId: id })
@@ -3417,7 +3467,10 @@ export class Editor {
     const shapes = ids.map((id) => this.getShape(id)).filter((s) => s && !s.locked) as ShapeRecord[]
     if (!shapes.length) return
     const all = new Map<string, ShapeRecord>()
-    for (const s of shapes) for (const t of [s, ...this.getDescendants(s.id)]) all.set(t.id, t)
+    for (const s of shapes) {
+      all.set(s.id, s)
+      for (const t of this.getDescendants(s.id)) all.set(t.id, t)
+    }
     this.batch(() => this.store.put([...all.values()].map((s) => ({ ...s, x: s.x + dx, y: s.y + dy }))), { label: 'nudge', mergeKey: 'nudge' })
   }
 
@@ -3464,38 +3517,24 @@ export class Editor {
     }
     if (!movers.length || !rest.length) return siblings.slice()
     const boundsOf = (s: ShapeRecord) => this.getShapePageBounds(s)!
-    // The rest, found by place: a short look at the neighbors first, then a grid for the far ones, so a long run of
+    // The rest, found by place: a short look at the neighbors first, then an index for the far ones, so a long run of
     // shapes that do not overlap does not cost a walk to the end for every mover.
     const NEAR = 24
-    let grid: SpatialGrid | null = null
-    const indexOf = new Map<string, number>()
-    const hits = (at: number, b: BoxLike) => Box.collides(boundsOf(rest[at]!), b)
+    let index: BoundsIndex | undefined
+    const indexOf = new Map<ShapeRecord, number>()
     // First rest index >= from (<= from, going down) that overlaps b, or -1.
     const find = (from: number, b: BoxLike): number => {
       const step = forward ? 1 : -1
       let at = from
-      for (let n = 0; n < NEAR && at >= 0 && at < rest.length; n++, at += step) if (hits(at, b)) return at
+      for (let n = 0; n < NEAR && at >= 0 && at < rest.length; n++, at += step) if (Box.collides(boundsOf(rest[at]!), b)) return at
       if (at < 0 || at >= rest.length) return -1
-      if (!grid && b.w >= 0 && b.h >= 0) {
-        grid = new SpatialGrid()
-        rest.forEach((r, i) => {
-          indexOf.set(r.id, i)
-          const rb = boundsOf(r)
-          grid!.insert(r.id, rb.w >= 0 && rb.h >= 0 ? rb : { x: NaN, y: NaN, w: NaN, h: NaN })
-        })
+      if (!index) {
+        index = new BoundsIndex()
+        index.sync(rest, boundsOf)
+        rest.forEach((r, i) => indexOf.set(r, i))
       }
-      const near = grid && b.w >= 0 && b.h >= 0 ? grid.query(b) : null
-      if (!near) {
-        for (; at >= 0 && at < rest.length; at += step) if (hits(at, b)) return at
-        return -1
-      }
-      let best = -1
-      for (const id of near) {
-        const i = indexOf.get(id)!
-        if (forward ? i < at || (best >= 0 && i >= best) : i > at || i <= best) continue
-        if (hits(i, b)) best = i
-      }
-      return best
+      const near = index.query(b).map((r) => indexOf.get(r)!)
+      return (forward ? near.find((i) => i >= at) : near.reverse().find((i) => i <= at)) ?? -1
     }
     // gaps[q]: movers landing after rest[q] (forward) or before it (backward), in stack order.
     const gaps = new Map<number, ShapeRecord[]>()

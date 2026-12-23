@@ -448,6 +448,53 @@ describe('React Native fonts', () => {
   })
 })
 
+describe('React Native drawing', () => {
+  const texts = (host: ParentNode) => Array.from(host.querySelectorAll('[data-svg="TSpan"], [data-svg="Text"]'), (el) => el.textContent)
+
+  it('draws the shapes near the view and drops the others, hidden ones never', async () => {
+    const m = await mountOwned()
+    const e = m.editor()
+    const text = (x: number, label: string) => ({ type: 'text' as const, x, y: 20, props: { text: label } })
+    let far = ''
+    await act(async () => {
+      e.createShape(text(20, 'near'))
+      far = e.createShape(text(5000, 'far'))
+      const parent = e.createShape({ type: 'frame', x: 60, y: 60, props: { w: 100, h: 80 } } as never)
+      e.createShape({ ...text(10, 'child'), parentId: parent } as never)
+    })
+    expect(texts(document)).toContain('near')
+    expect(texts(document)).toContain('child')
+    expect(texts(document)).not.toContain('far')
+    await act(async () => e.setCamera({ x: -4950, y: 0, z: 1 }))
+    expect(texts(document)).toContain('far')
+    expect(texts(document)).not.toContain('near')
+    await act(async () => e.deleteShapes([far]))
+    expect(texts(document)).not.toContain('far')
+  })
+
+  it('a camera move over the same shapes renders none of them again', async () => {
+    const m = await mountOwned()
+    const e = m.editor()
+    await act(async () => void e.createShapes([0, 1, 2].map((i) => ({ type: 'text' as const, x: 20 + i * 60, y: 20, props: { text: `t${i}` } }))))
+    const n = rn.fonts.length
+    await act(async () => e.setCamera({ x: 12, y: 7, z: 1.1 }))
+    expect(rn.fonts.length).toBe(n)
+    // A change to one of them renders that one.
+    await act(async () => e.updateShapes([{ id: e.getCurrentPageShapes()[1]!.id, props: { text: 'changed' } } as never]))
+    expect(rn.fonts.length).toBe(n + 1)
+    expect(texts(document)).toContain('changed')
+  })
+
+  it('draws labels that follow the direction of the document again when it flips', async () => {
+    const m = await mountOwned()
+    const e = m.editor()
+    await act(async () => void e.createShape({ type: 'text', x: 20, y: 20, props: { text: '123' } }))
+    const n = rn.fonts.length
+    await act(async () => e.setDirection('rtl'))
+    expect(rn.fonts.length).toBeGreaterThan(n)
+  })
+})
+
 describe('React Native accessibility', () => {
   it('labels the drawing surface, not the root, so toolbars and the text input stay reachable by screen readers', async () => {
     await mountOwned()

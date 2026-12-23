@@ -16,6 +16,8 @@ const validCloseCode = (c: number) => (c >= 1000 && c <= 1014 && c !== 1004 && c
 export interface LiteSocket {
   readonly readyState: 0 | 1 | 2 | 3
   send(data: string): void
+  /** One text message given as pieces of UTF-8, which are written as they are: a big piece sent to many sockets is never copied. */
+  sendParts(parts: Buffer[]): void
   close(code?: number, reason?: string): void
   on(event: 'message', fn: (data: string) => void): void
   on(event: 'close', fn: () => void): void
@@ -25,7 +27,11 @@ export interface LiteSocket {
 
 /** One frame (server to client, so unmasked) as bytes. */
 function encodeFrame(opcode: number, payload: Buffer): Buffer {
-  const len = payload.length
+  return Buffer.concat([frameHead(opcode, payload.length), payload])
+}
+
+/** The bytes in front of a payload of `len` bytes. */
+function frameHead(opcode: number, len: number): Buffer {
   const head = len < 126 ? Buffer.alloc(2) : len < 65536 ? Buffer.alloc(4) : Buffer.alloc(10)
   head[0] = 0x80 | opcode
   if (len < 126) head[1] = len
@@ -36,7 +42,7 @@ function encodeFrame(opcode: number, payload: Buffer): Buffer {
     head[1] = 127
     head.writeBigUInt64BE(BigInt(len), 2)
   }
-  return Buffer.concat([head, payload])
+  return head
 }
 
 function isUtf8(b: Buffer): boolean {
@@ -57,19 +63,29 @@ export function attachWebSocketServer(http: Server, onConnection: (ws: LiteSocke
   const closeTimeoutMs = timerDelay(opts.closeTimeoutMs ?? 3000)
   const pingInterval = timerDelay(opts.pingInterval ?? 30_000)
   const sockets = new Set<Duplex>()
-  // A relay sends one big message to every client in a room in a row: it is encoded once, not once per client. Only the current turn
-  // of the event loop shares it (it is dropped on the next microtask), so nothing big is kept alive.
+  // What one turn of the event loop writes to a socket leaves in one system call, not one per message: a busy room's traffic comes in
+  // bursts (many clients' messages are read in the same turn), and those calls are most of what a relay costs.
+  const corked = new Set<Duplex>()
+  let flushing = false
+  // A relay sends one message to every client in a room in a row: it is encoded once, not once per client. Only the current turn
+  // shares it, so nothing big is kept alive.
   let sharedText: string | null = null
   let sharedFrame: Buffer | null = null
+  const flush = () => {
+    flushing = false
+    sharedText = sharedFrame = null
+    for (const s of corked) s.uncork()
+    corked.clear()
+  }
+  const flushSoon = () => {
+    if (!flushing) setImmediate(flush)
+    flushing = true
+  }
   const textFrame = (data: string): Buffer => {
-    if (data.length < 4096) return encodeFrame(0x1, Buffer.from(data, 'utf8'))
     if (data !== sharedText || !sharedFrame) {
       sharedText = data
       sharedFrame = encodeFrame(0x1, Buffer.from(data, 'utf8'))
-      queueMicrotask(() => {
-        sharedText = null
-        sharedFrame = null
-      })
+      flushSoon()
     }
     return sharedFrame
   }
@@ -79,24 +95,31 @@ export function attachWebSocketServer(http: Server, onConnection: (ws: LiteSocke
     // After 'upgrade' the http server no longer listens for socket errors: a client that resets the connection would otherwise
     // raise an unhandled 'error' and take the process down.
     socket.on('error', () => socket.destroy())
+    // Known from here on, refused or not: `close()` must not wait for a socket nobody tracks.
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    /** Answer a handshake with an HTTP error. A client that then never hangs up would keep its socket (and `close()`) waiting forever. */
+    const refuse = (response: string) => {
+      socket.end(response)
+      setTimeout(() => socket.destroy(), closeTimeoutMs).unref?.()
+    }
     // Origin allow-list (browsers always send the page's origin; a missing one is a non-browser client): refuse before upgrading.
     if (allowed && !allowed.has(String(req.headers.origin ?? '').toLowerCase().replace(/\/+$/, ''))) {
-      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      refuse('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
     const key = req.headers['sec-websocket-key']
     // RFC 6455 4.2.1: a GET with `Upgrade: websocket`, `Connection: Upgrade` and a key that is 16 random bytes in base64.
     if (req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket' || !/(^|,)\s*upgrade\s*(,|$)/i.test(req.headers.connection ?? '') || typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key)) {
-      socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')
+      refuse('HTTP/1.1 400 Bad Request\r\n\r\n')
       return
     }
     if (req.headers['sec-websocket-version'] !== '13') {
-      socket.end('HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\n\r\n')
+      refuse('HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\n\r\n')
       return
     }
     const accept = createHash('sha1').update(key + GUID).digest('base64')
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
-    sockets.add(socket)
 
     let state: 0 | 1 | 2 | 3 = 1
     // Incoming bytes wait in a list until a whole frame can be there, so a big message in small chunks is not re-copied per chunk.
@@ -124,10 +147,21 @@ export function attachWebSocketServer(http: Server, onConnection: (ws: LiteSocke
     // draining; only one that has not emptied its queue by then is dropped. A backlog far past it is dropped at once.
     const backlogLimit = maxPayload * 2
     const backlogHardLimit = maxPayload * 16
-    const write = (bytes: Buffer) => {
+    const write = (...parts: Buffer[]) => {
       if (socket.destroyed) return
-      socket.write(bytes)
-      const queued = socket.writableLength
+      if (!corked.has(socket)) {
+        corked.add(socket)
+        socket.cork()
+        flushSoon()
+      }
+      for (const bytes of parts) socket.write(bytes)
+      let queued = socket.writableLength
+      if (queued > backlogLimit) {
+        // What this turn wrote has not been offered to the peer yet: hand it over before judging what the peer leaves unread.
+        socket.uncork()
+        corked.delete(socket)
+        queued = socket.writableLength
+      }
       if (queued > backlogHardLimit) {
         socket.destroy()
         return
@@ -172,6 +206,9 @@ export function attachWebSocketServer(http: Server, onConnection: (ws: LiteSocke
       },
       send(data) {
         if (state === 1) write(textFrame(data))
+      },
+      sendParts(parts) {
+        if (state === 1) write(frameHead(0x1, parts.reduce((n, p) => n + p.length, 0)), ...parts)
       },
       close(code = 1000, reason = '') {
         if (state !== 1) return
@@ -358,6 +395,7 @@ export function attachWebSocketServer(http: Server, onConnection: (ws: LiteSocke
 
   return {
     close() {
+      flush()
       for (const s of sockets) s.destroy()
       sockets.clear()
     },

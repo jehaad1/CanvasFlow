@@ -106,6 +106,8 @@ function axisDir(v: VecLike): Dir {
 
 export class ArrowShapeUtil extends ShapeUtil<ArrowShape> {
   static override type = 'arrow'
+  /** @internal */
+  static pureOutline = true
 
   override sanitizeProps(props: ArrowProps): ArrowProps {
     const d = this.getDefaultProps()

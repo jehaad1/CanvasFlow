@@ -33,6 +33,8 @@ export type LineShape = ShapeRecord<LineProps, 'line'>
 
 export class LineShapeUtil extends ShapeUtil<LineShape> {
   static override type = 'line'
+  /** @internal */
+  static pureOutline = true
 
   override sanitizeProps(props: LineProps): LineProps {
     const points = validPoints(props.points)

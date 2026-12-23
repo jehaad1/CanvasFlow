@@ -39,15 +39,24 @@ function dataUrlToBlob(url: string): Blob {
   return new Blob([bytes], { type })
 }
 
+/** The document in a file, or null (and a toast that says so). */
+async function readDocument(editor: Editor, file: File): Promise<ReturnType<typeof parseFile>> {
+  let snap: ReturnType<typeof parseFile> = null
+  try {
+    if (file.size <= DOC_BYTES_MAX) snap = parseFile(await file.text())
+  } catch {
+    // Unreadable (the file moved, a permission was revoked): reported below.
+  }
+  if (!snap) editor.emit('toast', { message: `“${file.name}” isn’t a CanvasFlow file`, kind: 'error' })
+  return snap
+}
+
 /** Downscale huge images so documents stay small and fast. `blob` is the picture as it will be stored. */
 async function normalizeImage(file: Blob): Promise<{ src: string; w: number; h: number; mimeType: string; blob: Blob }> {
   const src = await readAsDataUrl(file)
   const mimeType = file.type || 'image/png'
-  if (mimeType === 'image/svg+xml' || mimeType === 'image/gif') {
-    const img = await loadImage(src)
-    return { src, w: img.naturalWidth || 300, h: img.naturalHeight || 200, mimeType, blob: file }
-  }
   const img = await loadImage(src)
+  if (mimeType === 'image/svg+xml' || mimeType === 'image/gif') return { src, w: img.naturalWidth || 300, h: img.naturalHeight || 200, mimeType, blob: file }
   let w = img.naturalWidth
   let h = img.naturalHeight
   if (Math.max(w, h) <= IMAGE_MAX) return { src, w, h, mimeType, blob: file }
@@ -205,14 +214,8 @@ export async function insertDataTransfer(editor: Editor, dt: DataTransfer, point
       editor.emit('toast', { message: `Can’t open ${unsupported[0]!.name}${more}: only images and CanvasFlow files`, kind: 'error' })
     }
     for (const d of docs) {
-      let snap: ReturnType<typeof parseFile> = null
-      try {
-        if (d.size <= DOC_BYTES_MAX) snap = parseFile(await d.text())
-      } catch {
-        // Unreadable: reported below.
-      }
-      if (!snap) editor.emit('toast', { message: `“${d.name}” isn’t a CanvasFlow file`, kind: 'error' })
-      else {
+      const snap = await readDocument(editor, d)
+      if (snap) {
         // Insert the first page's shapes (non-destructive, undoable).
         // The file is untrusted: `records` may be missing, and an entry may be null.
         const records = (Array.isArray(snap.records) ? snap.records : []).filter((r) => !!r && typeof r === 'object')
@@ -350,7 +353,7 @@ export function pickFiles(accept: string, multiple = false, doc: Document = docu
       done = true
       if (grace !== null) clearTimeout(grace)
       win?.removeEventListener('focus', onFocus)
-      signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onCancel)
       input.removeEventListener('change', onChange)
       input.removeEventListener('cancel', onCancel)
       input.remove()
@@ -358,18 +361,17 @@ export function pickFiles(accept: string, multiple = false, doc: Document = docu
     }
     const onChange = () => settle(Array.from(input.files ?? []))
     const onCancel = () => settle([])
-    const onAbort = () => settle([])
     const onFocus = () => {
       if (grace !== null) clearTimeout(grace)
       // Browsers with a `cancel` event report a cancel themselves, so the focus guess only backs them up (some define the
       // property without firing it) and waits long enough for a slow picker (iCloud, a network share) to deliver its file.
       const native = (input as { oncancel?: unknown }).oncancel !== undefined
-      grace = setTimeout(() => settle(Array.from(input.files ?? [])), native ? NATIVE_CANCEL_GRACE_MS : CANCEL_GRACE_MS)
+      grace = setTimeout(onChange, native ? NATIVE_CANCEL_GRACE_MS : CANCEL_GRACE_MS)
     }
     input.addEventListener('change', onChange)
     input.addEventListener('cancel', onCancel)
     win?.addEventListener('focus', onFocus)
-    signal?.addEventListener('abort', onAbort)
+    signal?.addEventListener('abort', onCancel)
     doc.body.appendChild(input)
     input.click()
   })
@@ -379,16 +381,8 @@ export function pickFiles(accept: string, multiple = false, doc: Document = docu
 export async function openDocumentFile(editor: Editor, doc: Document = document, signal?: AbortSignal): Promise<boolean> {
   const [file] = await pickFiles('.canvasflow,.json,application/json', false, doc, signal)
   if (!file) return false
-  let snap: ReturnType<typeof parseFile> = null
-  try {
-    if (file.size <= DOC_BYTES_MAX) snap = parseFile(await file.text())
-  } catch {
-    // Unreadable (the file moved, a permission was revoked): reported below.
-  }
-  if (!snap) {
-    editor.emit('toast', { message: `“${file.name}” isn’t a CanvasFlow file`, kind: 'error' })
-    return false
-  }
+  const snap = await readDocument(editor, file)
+  if (!snap) return false
   // Opening replaces the board and its history, so the toast offers the previous board back.
   const previous = editor.getSnapshot()
   const camera = editor.camera

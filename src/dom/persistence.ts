@@ -52,9 +52,19 @@ export function indexedDBAdapter(dbName = 'canvasflow', storeName = 'documents')
       throw err
     }))
   const tx = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
-    const d = await db()
+    const open = db()
+    const d = await open
+    let t: IDBTransaction
+    try {
+      t = d.transaction(storeName, mode)
+    } catch (e) {
+      if ((e as Error | null)?.name !== 'InvalidStateError') throw e
+      // The browser closed the connection (site data cleared, iOS dropping it in the background): open a new one, or every save
+      // until the next reload would fail.
+      if (dbp === open) dbp = null
+      t = (await db()).transaction(storeName, mode)
+    }
     return new Promise((resolve, reject) => {
-      const t = d.transaction(storeName, mode)
       const req = fn(t.objectStore(storeName))
       t.oncomplete = () => resolve(req.result)
       t.onerror = () => reject(t.error)

@@ -134,6 +134,17 @@ export const PRESENCE_MAX_BYTES = 64_000
  */
 export const PRESENCE_STALE_MS = 30_000
 
+/**
+ * Most bytes of client ids one call reads from presence rows. A row's presence is capped when it is written, its id is not: a few rows
+ * that are nearly all id would otherwise push the query, and every newcomer's sweep, past what Convex lets one call read.
+ */
+const PRESENCE_ID_BYTES = 1_000_000
+
+/** What a stored row weighs besides its `data`: its record id, and about what Convex adds to a document. Rows can be all id and no data. */
+const rowBytes = (r: Any): number => (r.bytes as number) + byteLength(r.recordId as string) + 256
+/** What a log entry weighs. */
+const entryBytes = (e: Any): number => byteLength(e.payload as string) + byteLength(e.clientId as string)
+
 /** Most stale rows one joining client sweeps: the sweep reads this many rows, never the whole room. */
 const PRESENCE_SWEEP_BATCH = 32
 
@@ -280,22 +291,22 @@ async function lastSeq(ctx: Any, room: string): Promise<number> {
 async function materialize(ctx: Any, room: string, head: Any, maxBytes: number): Promise<{ state: SyncDocState; seq: number }> {
   const doc = new SyncDoc(`convex:${room}`)
   const snap = await readSnapshot(ctx, room, head)
-  if (snap.state) doc.mergeState(JSON.parse(snap.state) as SyncDocState)
+  if (snap.state) doc.applyState(JSON.parse(snap.state) as SyncDocState)
   let seq = snap.upToSeq
   let bytes = 0
   let taken = 0
   for await (const e of ctx.db
     .query(CANVASFLOW_TABLES.log)
     .withIndex('by_room_seq', (q: Any) => q.eq('room', room).gt('seq', snap.upToSeq))) {
-    const size = byteLength(e.payload as string)
+    const size = entryBytes(e)
     if (taken > 0 && bytes + size > maxBytes) break
     taken++
     bytes += size
     // An entry that cannot be applied (written by something else, or by an older version) is passed over: it must
     // not make the whole room unloadable and uncompactable.
     try {
-      if (e.kind === 'state') doc.mergeState(JSON.parse(e.payload) as SyncDocState)
-      else doc.applyRemote(JSON.parse(e.payload) as SyncOp[])
+      if (e.kind === 'state') doc.applyState(JSON.parse(e.payload) as SyncDocState)
+      else doc.applyOps(JSON.parse(e.payload) as SyncOp[])
     } catch {
       // skipped
     }
@@ -318,9 +329,6 @@ function joinRows(rows: Any[]): Rec {
   }
   return rec
 }
-
-/** Anything that changes when the record does (and stays equal when it does not). */
-const recordKey = (r: Rec): string => JSON.stringify([r.create, r.deleted, r.values, r.stamps])
 
 /** A record as documents: its fields in groups of at most `max` bytes; the first carries the creation and deletion stamps. */
 function toParts(rec: Rec, max: number): { create?: Rec['create']; deleted?: Rec['deleted']; data: string; bytes: number }[] {
@@ -348,8 +356,9 @@ function toParts(rec: Rec, max: number): { create?: Rec['create']; deleted?: Rec
     }
     flush()
   }
-  if (rec.create) out[0]!.create = rec.create
-  if (rec.deleted) out[0]!.deleted = rec.deleted
+  // Exactly the fields the schema has: a stamp from an older snapshot may carry more, and Convex would refuse the document.
+  if (rec.create) out[0]!.create = { c: rec.create.c, id: rec.create.id }
+  if (rec.deleted) out[0]!.deleted = { c: rec.deleted.c, id: rec.deleted.id }
   return out
 }
 
@@ -615,32 +624,40 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
 
   /** A page of records after `after` (all of them when undefined): whole records only, stopping at the first boundary past `pageBytes`. */
   const readPage = async (ctx: Any, room: string, head: Any, after?: string): Promise<{ state: string; cursor: string | null }> => {
-    const records: SyncDocState['records'] = {}
+    const out: string[] = []
+    let rows: Any[] = []
+    // A record in one row is that row's text with its stamps added; only one in several rows has to be read and written again.
+    const flush = () => {
+      const r = rows[0]
+      if (!r || r.recordId === '__proto__') return
+      let text: string
+      if (rows.length > 1) text = JSON.stringify(joinRows(rows))
+      else {
+        text = (r.data as string).slice(0, -1)
+        if (r.create) text += `,"create":${JSON.stringify(r.create)}`
+        if (r.deleted) text += `,"deleted":${JSON.stringify(r.deleted)}`
+        text += '}'
+      }
+      out.push(`${JSON.stringify(r.recordId)}:${text}`)
+    }
     let bytes = 0
-    let cur: string | undefined
     let cursor: string | null = null
     for await (const r of ctx.db
       .query(T.records)
       .withIndex('by_room_id', (q: Any) => (after === undefined ? q.eq('room', room) : q.eq('room', room).gt('recordId', after)))) {
-      if (r.recordId !== cur) {
-        if (cur !== undefined && bytes >= pageBytes) {
-          cursor = cur
+      if (rows.length && r.recordId !== rows[0].recordId) {
+        if (bytes >= pageBytes) {
+          cursor = rows[0].recordId as string
           break
         }
-        cur = r.recordId as string
-        if (cur === '__proto__') continue
-        records[cur] = { values: {}, stamps: {} }
+        flush()
+        rows = []
       }
-      if (cur === '__proto__') continue
-      bytes += r.bytes as number
-      const rec = records[cur!]!
-      const d = JSON.parse(r.data as string) as Pick<Rec, 'values' | 'stamps'>
-      Object.assign(rec.values, d.values)
-      Object.assign(rec.stamps, d.stamps)
-      if (r.create) rec.create = r.create
-      if (r.deleted) rec.deleted = r.deleted
+      bytes += rowBytes(r)
+      rows.push(r)
     }
-    return { state: JSON.stringify({ records, clock: (head.clock as number) ?? 0 }), cursor }
+    flush()
+    return { state: `{"records":{${out.join(',')}},"clock":${JSON.stringify((head.clock as number) ?? 0)}}`, cursor }
   }
 
   /** Delete what an older format left behind, within half a step's read budget (at least one piece). True while some remains. */
@@ -792,7 +809,8 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
     }
     const doc = new SyncDoc(`convex:${room}`)
     doc.clock = (head.clock as number) ?? 0
-    const loaded = new Map<string, { rows: Any[]; before: string; skip: boolean }>()
+    const loaded = new Map<string, { rows: Any[]; skip: boolean }>()
+    const touched = new Set<string>()
     const skipped = (id: string) => loaded.get(id)?.skip === true
     const folded: Any[] = []
     let seq = head.upToSeq as number
@@ -802,7 +820,7 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
     for await (const e of ctx.db
       .query(T.log)
       .withIndex('by_room_seq', (q: Any) => q.eq('room', room).gt('seq', seq))) {
-      const size = byteLength(e.payload as string)
+      const size = entryBytes(e)
       const progress = () => units > 0 || folded.length > 0
       if (folded.length >= compactBatch || (progress() && read + size > compactBytes)) {
         exhausted = false
@@ -820,11 +838,13 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
           apply = (a, b) => {
             const records: SyncDocState['records'] = {}
             for (const id of keys.slice(a, b)) if (!skipped(id)) records[id] = value.records[id]
-            doc.mergeState({ records, clock: value.clock })
+            for (const id of doc.applyState({ records, clock: value.clock })) touched.add(id)
           }
         } else if (Array.isArray(value)) {
           ids = value.map((op: Any) => (op && typeof op.id === 'string' ? (op.id as string) : undefined))
-          apply = (a, b) => void doc.applyRemote((value as SyncOp[]).slice(a, b).filter((op) => !(op && skipped(op.id))))
+          apply = (a, b) => {
+            for (const id of doc.applyOps((value as SyncOp[]).slice(a, b).filter((op) => !(op && skipped(op.id))))) touched.add(id)
+          }
         }
       } catch {
         ids = null
@@ -842,12 +862,10 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
         if (id !== undefined && !loaded.has(id)) {
           if (progress() && (read >= compactBytes || loaded.size >= MAX_UNITS)) break
           const rows = await rowsOf(ctx, room, id)
-          const bytes = rows.reduce((n, r) => n + (r.bytes as number), 0)
-          read += bytes
-          const rec = rows.length ? joinRows(rows) : undefined
-          const skip = bytes > maxRecord
-          if (rec && !skip) doc.mergeState({ records: { [id]: rec }, clock: 0 })
-          loaded.set(id, { rows, before: rec ? recordKey(rec) : '', skip })
+          read += rows.reduce((n, r) => n + rowBytes(r), 0)
+          const skip = rows.reduce((n, r) => n + (r.bytes as number), 0) > maxRecord
+          if (rows.length && !skip) doc.applyState({ records: { [id]: joinRows(rows) }, clock: 0 })
+          loaded.set(id, { rows, skip })
         }
         units++
       }
@@ -871,8 +889,7 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
       for (const [id, l] of loaded) {
         // Own keys only: an op naming `toString` or `__proto__` (never applied) would otherwise find a function or Object.prototype here.
         const rec = Object.prototype.hasOwnProperty.call(state, id) ? state[id] : undefined
-        if (l.skip || !rec || (!rec.create && !rec.deleted && !Object.keys(rec.values).length)) continue
-        if (recordKey(rec) !== l.before) await saveRecord(ctx, room, id, l.rows, rec)
+        if (rec && !l.skip && touched.has(id)) await saveRecord(ctx, room, id, l.rows, rec)
       }
       // The head moves before the entries go: a push that swallows a failed step may commit what the step wrote, and entries gone
       // while `upToSeq` stayed behind would be entries a lagging client never gets (stale ones left behind harm nobody).
@@ -969,7 +986,7 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
         for await (const e of ctx.db
           .query(T.log)
           .withIndex('by_room_seq', (q: Any) => q.eq('room', room).gt('seq', after))) {
-          const size = byteLength(e.payload as string)
+          const size = entryBytes(e)
           if (entries.length >= 500 || (entries.length > 0 && bytes + size > compactBytes)) break
           entries.push(e)
           bytes += size
@@ -1019,6 +1036,7 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
         await authorize(ctx, room, 'read')
         // The newest rows only, read lazily: the work of one run is bounded by the limit however many clients the room has ever had.
         const out: { clientId: string; presence: string; updatedAt: number }[] = []
+        let ids = 0
         for await (const r of ctx.db
           .query(T.presence)
           .withIndex('by_room_updated', (q: Any) => q.eq('room', room))
@@ -1026,7 +1044,8 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
           // Older than the newest by more than the stale window: a client that left without a goodbye, and everything behind it.
           if (out.length && out[0]!.updatedAt - r.updatedAt > PRESENCE_STALE_MS) break
           out.push({ clientId: r.clientId, presence: r.presence, updatedAt: r.updatedAt })
-          if (out.length >= presenceLimit) break
+          ids += byteLength(r.clientId as string)
+          if (out.length >= presenceLimit || ids > PRESENCE_ID_BYTES) break
         }
         return out
       },
@@ -1053,12 +1072,14 @@ export function canvasflowFunctions<Q extends (def: Any) => Any, M extends (def:
         await ctx.db.insert(T.presence, { ...a, updatedAt: now })
         // A newcomer sweeps the stalest rows of this room: oldest first, so it stops at the first live one, and at most a batch.
         const stale: Any[] = []
+        let ids = 0
         for await (const s of ctx.db
           .query(T.presence)
           .withIndex('by_room_updated', (q: Any) => q.eq('room', a.room))
           .order('asc')) {
-          if (now - s.updatedAt <= ttl * 4 || stale.length >= PRESENCE_SWEEP_BATCH) break
+          if (now - s.updatedAt <= ttl * 4 || stale.length >= PRESENCE_SWEEP_BATCH || ids > PRESENCE_ID_BYTES) break
           stale.push(s)
+          ids += byteLength(s.clientId as string)
         }
         for (const s of stale) await ctx.db.delete(s._id)
       },
@@ -1452,8 +1473,8 @@ export class ConvexTransport implements Transport {
   private mergeOutbox() {
     const doc = new SyncDoc('outbox')
     for (const j of this.outbox) {
-      if (j.kind === 'ops') doc.applyRemote(j.value as SyncOp[])
-      else doc.mergeState(j.value as SyncDocState)
+      if (j.kind === 'ops') doc.applyOps(j.value as SyncOp[])
+      else doc.applyState(j.value as SyncDocState)
     }
     const clientId = this.outbox[this.outbox.length - 1]!.clientId
     this.outbox = splitState(doc.getState(), this.opts.maxPushBytes ?? PUSH_BYTES).map((value) => ({ clientId, kind: 'state' as const, value, bytes: byteLength(JSON.stringify(value)) }))

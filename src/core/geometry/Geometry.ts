@@ -74,9 +74,8 @@ export class Geometry {
 
   /** Signed-ish distance: 0 inside filled closed shapes, otherwise distance to the outline. */
   distanceToPoint(p: VecLike, hitInside = true): number {
-    const d = distanceToPolyline(p, this.vertices, this.isClosed) - this.strokeRadius
     if (hitInside && this.isClosed && (this.isFilled || this.isLabel) && pointInPolygon(p, this.vertices)) return 0
-    return Math.max(0, d)
+    return Math.max(0, distanceToPolyline(p, this.vertices, this.isClosed) - this.strokeRadius)
   }
 
   hitTestPoint(p: VecLike, margin = 0, hitInside = true): boolean {
@@ -126,6 +125,7 @@ export class Geometry {
 /** Several geometries treated as one (e.g. a shape body plus its label). */
 export class GroupGeometry extends Geometry {
   readonly children: Geometry[]
+  private _body: BoxLike | undefined
 
   constructor(children: Geometry[]) {
     const all: VecLike[] = []
@@ -140,9 +140,7 @@ export class GroupGeometry extends Geometry {
   }
 
   override get bodyBounds(): BoxLike {
-    const body = this.children.filter((c) => !c.isLabel)
-    if (!body.length) return this.bounds
-    return Box.union(body.map((c) => c.bodyBounds)) ?? this.bounds
+    return (this._body ??= Box.union(this.children.filter((c) => !c.isLabel).map((c) => c.bodyBounds)) ?? this.bounds)
   }
 
   override distanceToPoint(p: VecLike, hitInside = true): number {

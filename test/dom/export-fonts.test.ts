@@ -86,6 +86,31 @@ describe('inlineFonts', () => {
     expect(Date.now() - t).toBeLessThan(2000)
   })
 
+  it('a font that never ends, or stalls, takes no room from those that fit', async () => {
+    const all = ['endless', 'stalled', 'one', 'two', 'three']
+    css(all.map((n) => `@font-face{font-family:${n};src:url(${n}.woff2) format("woff2")}`).join(''))
+    let stopped = false
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const name = String(url).split('/').pop()!.replace('.woff2', '')
+      let n = 0
+      const body = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          await new Promise((r) => setTimeout(r, 0))
+          if (init.signal!.aborted) return c.error(new Error('aborted'))
+          if (name === 'stalled' && n === 4) return new Promise<void>((_r, no) => init.signal!.addEventListener('abort', () => no(new Error('aborted'))))
+          if (name !== 'endless' && n++ === 4) return c.close()
+          c.enqueue(new Uint8Array(1000))
+        },
+        cancel: () => void (stopped ||= name === 'endless'),
+      }, { highWaterMark: 0 })
+      return new Response(body)
+    }))
+    // The three good ones fill the total to the last byte.
+    const out = await inlineFonts(svg(all.join(', ')), { maxFontBytes: 50_000, maxTotalBytes: 12_000, timeoutMs: 1000 })
+    expect(all.filter((n) => out.includes(`font-family:"${n}"`))).toEqual(['one', 'two', 'three'])
+    expect(stopped).toBe(true)
+  })
+
   it('keeps the fonts that arrived before the timeout', async () => {
     css(`@font-face{font-family:Fast;src:url(fast.woff2) format("woff2")}@font-face{font-family:Slow;src:url(slow.woff2) format("woff2")}`)
     vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).endsWith('slow.woff2') ? new Promise(() => {}) : Promise.resolve({ ok: true, headers: { get: () => null }, blob: async () => new Blob([bytes]) }))))

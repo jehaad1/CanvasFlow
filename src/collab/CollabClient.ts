@@ -1,5 +1,5 @@
 import type { AnyRecord, BindingRecord, Editor, RecordsDiff, ShapeRecord, StorageAdapter, SyncDocState, SyncOp } from '../core/index'
-import { Box, SyncDoc, Vec, compareIndex, createShortId, toLegacyOps } from '../core/index'
+import { SyncDoc, compareIndex, createShortId, toLegacyOps } from '../core/index'
 import type { Message, Presence, PresenceUser, Transport, TransportStatus } from './protocol'
 import { PROTOCOL_VERSION, colorForId, isModernVersion } from './protocol'
 
@@ -28,6 +28,8 @@ export interface CollabOptions {
   clientKey?: string
 }
 
+// `+ 0` turns -0 into 0. (`Vec` and `Box` would do this and the view's center, and bring both classes into every client.)
+const tenth = (n: number) => Math.round(n * 10) / 10 + 0
 /** How long `start()` waits for the offline cache before it goes online without it (ms). */
 const CACHE_READ_TIMEOUT = 5000
 
@@ -496,7 +498,8 @@ export class CollabClient {
     for (const p of r.put as AnyRecord[]) if (p && typeof p.id === 'string') before.set(p.id, this.editor.getShape(p.id)?.pageId)
     this.editor.mergeRemoteChanges(() => {
       // What a peer sends is data: a shape with props of the wrong kind would throw in every renderer and hit test.
-      const put = this.editor.cleanRemoteRecords(r.put as Parameters<Editor['store']['put']>[0])
+      // The document lives under one id: a record of another kind there would take its place (loading a file refuses it the same way).
+      const put = this.editor.cleanRemoteRecords((r.put as AnyRecord[]).filter((p) => (p.typeName === 'document') === (p.id === 'document')))
       // Pages and documents first so shapes always have a home.
       put.sort((a, b) => order(a.typeName) - order(b.typeName))
       this.editor.store.put(put)
@@ -570,22 +573,33 @@ export class CollabClient {
       withBindings(s.id)
     }
     const dropTree = (id: string) => {
-      for (const d of [id, ...e.getDescendants(id).map((s) => s.id)]) {
+      const tree = [id]
+      for (const d of tree) {
+        // Dropped before, with everything under it: a deep nest that comes leaf first is walked once.
+        if (drop.has(d)) continue
         drop.add(d)
         put.delete(d)
         withBindings(d)
+        for (const c of this.childIds(d)) tree.push(c)
       }
     }
-    // The member of a loop of parents that the loop is cut at, if the shape's parents loop.
+    // The member of a loop of parents that the loop is cut at, if the shape's parents loop. Shapes whose parents were walked to the end
+    // are remembered, or a chain of nested frames would be walked again from each of its links
+    // (a peer sending a few thousand of them would freeze everyone). A repair hangs a shape on its page, which leaves every walk that
+    // ended still ending.
+    const ends = new Set<string>()
     const loopCut = (s: ShapeRecord): ShapeRecord | undefined => {
-      const chain: ShapeRecord[] = []
-      const at = new Map<string, number>()
-      for (let p: AnyRecord | undefined = s; p?.typeName === 'shape'; p = get((p as ShapeRecord).parentId)) {
-        const i = at.get(p.id)
-        if (i !== undefined) return chain.slice(i).reduce((a, b) => (b.id < a.id ? b : a))
-        at.set(p.id, chain.length)
-        chain.push(p as ShapeRecord)
+      const seen = new Set<string>()
+      const up = (p: AnyRecord): AnyRecord | undefined => get((p as ShapeRecord).parentId)
+      for (let p: AnyRecord | undefined = s; p?.typeName === 'shape' && !ends.has(p.id); p = up(p)) {
+        if (seen.has(p.id)) {
+          let least: AnyRecord = p
+          for (let q = up(p)!; q.id !== p.id; q = up(q)!) if (q.id < least.id) least = q
+          return least as ShapeRecord
+        }
+        seen.add(p.id)
       }
+      for (const id of seen) ends.add(id)
       return undefined
     }
     // Each repair re-queues what it touched; the cap only guards against rules that would never settle.
@@ -608,7 +622,10 @@ export class CollabClient {
       else if ((parent as ShapeRecord).pageId !== s.pageId) write({ ...s, pageId: (parent as ShapeRecord).pageId }, true)
       else {
         const cut = loopCut(s)
-        if (cut) write({ ...cut, parentId: cut.pageId }, false)
+        if (cut) {
+          write({ ...cut, parentId: cut.pageId }, false)
+          if (get(cut.pageId)?.typeName === 'shape') ends.clear()
+        }
       }
     }
     for (const id of bindings) {
@@ -795,7 +812,7 @@ export class CollabClient {
     const pageId = e.currentPageId
     return {
       user: { ...this.user, name: this.user.name.slice(0, 64) },
-      cursor: this.cursorInside ? Vec.toFixed(e.inputs.currentPage, 1) : null,
+      cursor: this.cursorInside ? { x: tenth(e.inputs.currentPage.x), y: tenth(e.inputs.currentPage.y) } : null,
       pageId: pageId.length > PRESENCE_MAX_ID_LENGTH ? '' : pageId,
       selectedIds,
       viewport: e.getViewportPageBounds(),
@@ -842,9 +859,8 @@ export class CollabClient {
     const vp = p.viewport
     const { w, h } = e.state.viewport
     const z = Math.min(w / vp.w, h / vp.h)
-    const c = Box.center(vp)
     // Keep following after our own camera update.
-    e.setCamera({ x: w / 2 / z - c.x, y: h / 2 / z - c.y, z })
+    e.setCamera({ x: w / 2 / z - (vp.x + vp.w / 2), y: h / 2 / z - (vp.y + vp.h / 2), z })
     e.updateState({ followingId: peerId })
   }
 }

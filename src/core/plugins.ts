@@ -203,6 +203,9 @@ export function ensureSpecAsset(editor: Editor, spec: ShapeSpec): string {
   return id
 }
 
+/** The size a catalog shape is created at. */
+const sizeOf = (spec: ShapeSpec) => spec.defaultSize ?? { w: 120, h: (120 * spec.viewBox[3]) / spec.viewBox[2] }
+
 /** Tool id for a catalog shape (dots are reserved for state paths). */
 export function specToolId(specId: string) {
   return `spec:${specId.replace(/\./g, '/')}`
@@ -241,7 +244,7 @@ export function installPlugin(editor: Editor, manifest: PluginManifest): () => v
   catalog.add(manifest)
   try {
     for (const spec of manifest.shapes ?? []) {
-      const size = spec.defaultSize ?? { w: 120, h: (120 * spec.viewBox[3]) / spec.viewBox[2] }
+      const size = sizeOf(spec)
       const Tool = createBoxTool({
         id: specToolId(spec.id),
         shapeType: 'spec',
@@ -273,7 +276,7 @@ export function placeSpec(editor: Editor, specId: string, point: VecLike, size?:
   // A view-only editor creates nothing (and the spec asset must not be written either); the contract is `null`, not `undefined`.
   if (!entry || editor.isReadonly) return null
   const spec = entry.spec
-  const s = size ?? spec.defaultSize ?? { w: 120, h: (120 * spec.viewBox[3]) / spec.viewBox[2] }
+  const s = size ?? sizeOf(spec)
   return editor.batch(
     () => {
       const assetId = ensureSpecAsset(editor, spec)

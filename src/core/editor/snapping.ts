@@ -4,19 +4,16 @@ import type { VecLike } from '../math/vec'
 import type { Editor } from './Editor'
 import type { SnapLine } from './types'
 
-interface Candidate {
-  value: number
-  /** Extent along the other axis (for drawing the guide). */
-  from: number
-  to: number
-}
-
 interface AxisResult {
   delta: number
   value: number
 }
 
 const EPS = 0.01
+
+/** The box (or guide) with x and y swapped: everything below is written for x, and the y axis is x of the flipped boxes. */
+const flipBox = (b: BoxLike): BoxLike => ({ x: b.y, y: b.x, w: b.h, h: b.w })
+const flipLine = (l: SnapLine): SnapLine => ({ ...l, points: l.points.map((p) => ({ x: p.y, y: p.x })) })
 
 /** Object, gap and grid snapping. Thresholds are in screen pixels. */
 export class SnapManager {
@@ -40,142 +37,96 @@ export class SnapManager {
     return out
   }
 
-  private bestAxis(moving: number[], cands: Candidate[], threshold: number): AxisResult | null {
+  /** The nearest edge or center of `boxes` along x to any of the `moving` values. */
+  private bestAxis(moving: number[], boxes: BoxLike[], threshold: number): AxisResult | null {
     let best: AxisResult | null = null
+    let reach = threshold
     for (const m of moving) {
-      for (const c of cands) {
-        const d = c.value - m
-        if (Math.abs(d) <= threshold && (!best || Math.abs(d) < Math.abs(best.delta))) best = { delta: d, value: c.value }
+      for (const { x, w } of boxes) {
+        // All three values lie between the two edges.
+        if (x - m > reach || m - (x + w) > reach) continue
+        for (let i = 0; i < 3; i++) {
+          const value = i ? x + (i === 1 ? w / 2 : w) : x
+          const delta = value - m
+          const d = Math.abs(delta)
+          if (best ? d < reach : d <= reach) {
+            best = { delta, value }
+            reach = d
+          }
+        }
       }
     }
     return best
   }
 
+  /** Alignment and gap snaps along x. A gap wins only when it is nearer; it brings its own guide lines. */
+  private snapAxis(moving: BoxLike, boxes: BoxLike[], t: number): (AxisResult & { lines?: SnapLine[] }) | null {
+    const near = this.bestAxis([moving.x, moving.x + moving.w / 2, moving.x + moving.w], boxes, t)
+    const gap = this.snapGaps(moving, boxes, t)
+    return gap && (!near || Math.abs(gap.delta) < Math.abs(near.delta)) ? gap : near
+  }
+
   /** Snap a moving box (translate). Returns the offset to add and guide lines. */
   snapBox(moving: BoxLike, excludeIds: Iterable<string>, opts: { objects: boolean; grid: boolean }): { offset: VecLike; lines: SnapLine[] } {
-    const exclude = new Set(excludeIds)
     const t = this.threshold
-    const lines: SnapLine[] = []
-    let dx = 0
-    let dy = 0
-    let xs: AxisResult | null = null
-    let ys: AxisResult | null = null
+    const boxes = opts.objects ? this.targetBoxes(new Set(excludeIds)) : []
+    const flipped = boxes.map(flipBox)
     // An object or gap snap that lands exactly where the box already is still beats the grid.
-    let snappedX = false
-    let snappedY = false
-    const boxes = opts.objects ? this.targetBoxes(exclude) : []
-
-    if (opts.objects && boxes.length) {
-      const xc: Candidate[] = []
-      const yc: Candidate[] = []
-      for (const b of boxes) {
-        for (const v of [b.x, b.x + b.w / 2, b.x + b.w]) xc.push({ value: v, from: b.y, to: b.y + b.h })
-        for (const v of [b.y, b.y + b.h / 2, b.y + b.h]) yc.push({ value: v, from: b.x, to: b.x + b.w })
-      }
-      xs = this.bestAxis([moving.x, moving.x + moving.w / 2, moving.x + moving.w], xc, t)
-      ys = this.bestAxis([moving.y, moving.y + moving.h / 2, moving.y + moving.h], yc, t)
-      const gap = this.snapGaps(moving, boxes, t)
-      if (gap.x && (!xs || Math.abs(gap.x.delta) < Math.abs(xs.delta))) {
-        xs = null
-        dx = gap.x.delta
-        snappedX = true
-        lines.push(...gap.x.lines)
-      }
-      if (gap.y && (!ys || Math.abs(gap.y.delta) < Math.abs(ys.delta))) {
-        ys = null
-        dy = gap.y.delta
-        snappedY = true
-        lines.push(...gap.y.lines)
-      }
-      if (xs) dx = xs.delta
-      if (ys) dy = ys.delta
-      snappedX ||= !!xs
-      snappedY ||= !!ys
-    }
+    const xs = boxes.length ? this.snapAxis(moving, boxes, t) : null
+    const ys = boxes.length ? this.snapAxis(flipBox(moving), flipped, t) : null
+    let dx = xs ? xs.delta : 0
+    let dy = ys ? ys.delta : 0
 
     const grid = this.editor.getDocument().gridSize
     if (opts.grid && grid > 0 && Number.isFinite(grid)) {
-      if (!snappedX) dx = Math.round(moving.x / grid) * grid - moving.x
-      if (!snappedY) dy = Math.round(moving.y / grid) * grid - moving.y
+      if (!xs) dx = Math.round(moving.x / grid) * grid - moving.x
+      if (!ys) dy = Math.round(moving.y / grid) * grid - moving.y
     }
 
     // Guide lines through every aligned point.
     const snapped = Box.translate(moving, { x: dx, y: dy })
-    if (xs) lines.push(this.alignLine('x', xs.value, snapped, boxes))
-    if (ys) lines.push(this.alignLine('y', ys.value, snapped, boxes))
+    const lines: SnapLine[] = [...(xs?.lines ?? []), ...(ys?.lines?.map(flipLine) ?? [])]
+    if (xs && !xs.lines) lines.push(this.alignLine(xs.value, snapped, boxes))
+    if (ys && !ys.lines) lines.push(flipLine(this.alignLine(ys.value, flipBox(snapped), flipped)))
     return { offset: { x: dx, y: dy }, lines }
   }
 
-  private alignLine(axis: 'x' | 'y', value: number, moving: BoxLike, boxes: BoxLike[]): SnapLine {
-    const pts: VecLike[] = []
-    const add = (b: BoxLike) => {
-      if (axis === 'x') {
-        for (const x of [b.x, b.x + b.w / 2, b.x + b.w])
-          if (Math.abs(x - value) < EPS) pts.push({ x: value, y: b.y }, { x: value, y: b.y + b.h })
-      } else {
-        for (const y of [b.y, b.y + b.h / 2, b.y + b.h])
-          if (Math.abs(y - value) < EPS) pts.push({ x: b.x, y: value }, { x: b.x + b.w, y: value })
-      }
+  /** A vertical guide at x = `value`, as long as everything aligned with it. */
+  private alignLine(value: number, moving: BoxLike, boxes: BoxLike[]): SnapLine {
+    let lo = Infinity
+    let hi = -Infinity
+    const add = ({ x, y, w, h }: BoxLike) => {
+      if (!(Math.abs(x - value) < EPS || Math.abs(x + w / 2 - value) < EPS || Math.abs(x + w - value) < EPS)) return
+      lo = Math.min(lo, y, y + h)
+      hi = Math.max(hi, y, y + h)
     }
     add(moving)
     boxes.forEach(add)
-    // Plain loops: spreading thousands of points into Math.min/max overflows the call stack, and nothing
-    // aligned at all (only possible through float noise at extreme zoom) must not draw an infinite guide.
-    let lo = Infinity
-    let hi = -Infinity
-    for (const p of pts) {
-      const n = axis === 'x' ? p.y : p.x
-      if (n < lo) lo = n
-      if (n > hi) hi = n
-    }
-    if (lo > hi) lo = hi = axis === 'x' ? moving.y : moving.x
-    return axis === 'x'
-      ? { type: 'points', points: [{ x: value, y: lo }, { x: value, y: hi }] }
-      : { type: 'points', points: [{ x: lo, y: value }, { x: hi, y: value }] }
+    // Nothing aligned at all (only possible through float noise at extreme zoom) must not draw an infinite guide.
+    if (lo > hi) lo = hi = moving.y
+    return { type: 'points', points: [{ x: value, y: lo }, { x: value, y: hi }] }
   }
 
-  /** Equal-spacing snaps between neighboring shapes. */
+  /** Equal-spacing snaps along x between neighboring shapes that overlap the moving box vertically. */
   private snapGaps(moving: BoxLike, boxes: BoxLike[], t: number) {
-    const res: { x: { delta: number; lines: SnapLine[] } | null; y: { delta: number; lines: SnapLine[] } | null } = { x: null, y: null }
-    // Horizontal: boxes overlapping the moving box vertically.
-    const rowBoxes = boxes.filter((b) => b.y < moving.y + moving.h && b.y + b.h > moving.y).sort((a, b) => a.x - b.x)
-    for (let i = 0; i < rowBoxes.length - 1; i++) {
-      const a = rowBoxes[i]!
-      const b = rowBoxes[i + 1]!
-      const gap = b.x - (a.x + a.w)
+    let res: (AxisResult & { lines: SnapLine[] }) | null = null
+    const row = boxes.filter((b) => b.y < moving.y + moving.h && b.y + b.h > moving.y).sort((a, b) => a.x - b.x)
+    for (let i = 0; i < row.length - 1; i++) {
+      const a = row[i]!
+      const b = row[i + 1]!
+      const end = a.x + a.w
+      const gap = b.x - end
       if (gap <= 0) continue
-      const cy = (Math.max(a.y, b.y, moving.y) + Math.min(a.y + a.h, b.y + b.h, moving.y + moving.h)) / 2
-      const options: { x: number; segs: [number, number][] }[] = [
-        { x: b.x + b.w + gap, segs: [[a.x + a.w, b.x], [b.x + b.w, b.x + b.w + gap]] },
-        { x: a.x - gap - moving.w, segs: [[a.x - gap, a.x], [a.x + a.w, b.x]] },
-      ]
       const inner = gap - moving.w
-      if (inner > 0) options.push({ x: a.x + a.w + inner / 2, segs: [[a.x + a.w, a.x + a.w + inner / 2], [a.x + a.w + inner / 2 + moving.w, b.x]] })
-      for (const o of options) {
-        const d = o.x - moving.x
-        if (Math.abs(d) <= t && (!res.x || Math.abs(d) < Math.abs(res.x.delta))) {
-          res.x = { delta: d, lines: o.segs.map(([x0, x1]) => ({ type: 'gap' as const, points: [{ x: x0, y: cy }, { x: x1, y: cy }] })) }
-        }
-      }
-    }
-    const colBoxes = boxes.filter((b) => b.x < moving.x + moving.w && b.x + b.w > moving.x).sort((a, b) => a.y - b.y)
-    for (let i = 0; i < colBoxes.length - 1; i++) {
-      const a = colBoxes[i]!
-      const b = colBoxes[i + 1]!
-      const gap = b.y - (a.y + a.h)
-      if (gap <= 0) continue
-      const cx = (Math.max(a.x, b.x, moving.x) + Math.min(a.x + a.w, b.x + b.w, moving.x + moving.w)) / 2
-      const options: { y: number; segs: [number, number][] }[] = [
-        { y: b.y + b.h + gap, segs: [[a.y + a.h, b.y], [b.y + b.h, b.y + b.h + gap]] },
-        { y: a.y - gap - moving.h, segs: [[a.y - gap, a.y], [a.y + a.h, b.y]] },
-      ]
-      const inner = gap - moving.h
-      if (inner > 0) options.push({ y: a.y + a.h + inner / 2, segs: [[a.y + a.h, a.y + a.h + inner / 2], [a.y + a.h + inner / 2 + moving.h, b.y]] })
-      for (const o of options) {
-        const d = o.y - moving.y
-        if (Math.abs(d) <= t && (!res.y || Math.abs(d) < Math.abs(res.y.delta))) {
-          res.y = { delta: d, lines: o.segs.map(([y0, y1]) => ({ type: 'gap' as const, points: [{ x: cx, y: y0 }, { x: cx, y: y1 }] })) }
-        }
+      // After both, before both, or (when it fits) in the middle between them.
+      for (let k = 0; k < (inner > 0 ? 3 : 2); k++) {
+        const value = k === 0 ? b.x + b.w + gap : k === 1 ? a.x - gap - moving.w : end + inner / 2
+        const delta = value - moving.x
+        if (!(Math.abs(delta) <= t && (!res || Math.abs(delta) < Math.abs(res.delta)))) continue
+        const y = (Math.max(a.y, b.y, moving.y) + Math.min(a.y + a.h, b.y + b.h, moving.y + moving.h)) / 2
+        const segs = k === 0 ? [end, b.x, b.x + b.w, value] : k === 1 ? [a.x - gap, a.x, end, b.x] : [end, value, value + moving.w, b.x]
+        const line = (i: number): SnapLine => ({ type: 'gap', points: [{ x: segs[i]!, y }, { x: segs[i + 1]!, y }] })
+        res = { delta, value, lines: [line(0), line(2)] }
       }
     }
     return res
@@ -193,14 +144,9 @@ export class SnapManager {
     let snappedX = false
     let snappedY = false
     if (boxes.length) {
-      const xc: Candidate[] = []
-      const yc: Candidate[] = []
-      for (const b of boxes) {
-        for (const v of [b.x, b.x + b.w / 2, b.x + b.w]) xc.push({ value: v, from: b.y, to: b.y + b.h })
-        for (const v of [b.y, b.y + b.h / 2, b.y + b.h]) yc.push({ value: v, from: b.x, to: b.x + b.w })
-      }
-      const bx = axes.x ? this.bestAxis([x], xc, t) : null
-      const by = axes.y ? this.bestAxis([y], yc, t) : null
+      const flipped = boxes.map(flipBox)
+      const bx = axes.x ? this.bestAxis([x], boxes, t) : null
+      const by = axes.y ? this.bestAxis([y], flipped, t) : null
       if (bx) {
         x += bx.delta
         snappedX = true
@@ -210,8 +156,8 @@ export class SnapManager {
         snappedY = true
       }
       const pBox = { x, y, w: 0, h: 0 }
-      if (bx) lines.push(this.alignLine('x', bx.value, pBox, boxes))
-      if (by) lines.push(this.alignLine('y', by.value, pBox, boxes))
+      if (bx) lines.push(this.alignLine(bx.value, pBox, boxes))
+      if (by) lines.push(flipLine(this.alignLine(by.value, flipBox(pBox), flipped)))
     }
     const grid = this.editor.getDocument().gridSize
     if (opts.grid && grid > 0 && Number.isFinite(grid)) {

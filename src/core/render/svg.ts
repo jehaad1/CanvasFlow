@@ -21,8 +21,12 @@ const XML_INVALID = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g
 
 /** Escape text or an attribute value (double-quoted) for SVG/XML. */
 export function esc(s: string): string {
-  return String(s).replace(XML_INVALID, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  s = String(s)
+  // Path data, colors and most labels need nothing: one look instead of five passes.
+  return UNSAFE.test(s) ? s.replace(XML_INVALID, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') : s
 }
+
+const UNSAFE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff&<>"]/
 
 /** A number for an attribute: documents are untrusted, so a corrupt record can never put markup in one. */
 function num(v: unknown, fallback = 0): number {

@@ -59,7 +59,7 @@ The package is ESM with `sideEffects: false` and one subpath per layer, so your 
 - Core, `/dom`, `/ui`, `/collab` and `/convex` never import a framework. Each binding imports only its own framework and has a headless variant (`CanvasFlowCanvas`, `createFlowCanvas`, `mountCanvasFlowCanvas`) that never references `canvasflow/ui`. In React, `<CanvasFlowCanvas/>` is the headless component; `<CanvasFlow ui={false}/>` still references the UI module.
 - Importing one helper costs only that helper.
 
-`npm run check:treeshake` bundles small consumer apps against `dist/` and fails on regressions (forbidden imports, a layer leaking in, size budgets). The sizes it measured on this tree, minified and not gzipped: headless editor 217 KB, canvas without UI 293 KB, canvas with the default UI 383 KB, `Vec` 2 KB, `SyncDoc` 6 KB, collab client 30 KB, Convex functions 21 KB, relay server 18 KB.
+`npm run check:treeshake` bundles small consumer apps against `dist/` and fails on regressions (forbidden imports, a layer leaking in, size budgets). The sizes it measured on this tree, minified and not gzipped: headless editor 218 KB, canvas without UI 293 KB, canvas with the default UI 383 KB, `Vec` 2 KB, `SyncDoc` 7 KB, collab client 26 KB, Convex functions 22 KB, relay server 19 KB.
 
 ## Quick start
 

@@ -1,3 +1,4 @@
+import { own } from './utils/own'
 import type { ColorToken, FontToken } from './theme'
 import { COLOR_TOKENS } from './theme'
 
@@ -121,7 +122,7 @@ export const LINE_HEIGHT = 1.3
 
 /** Own-property lookup: a stored `size` of "constructor" must not resolve to something on the prototype. */
 function widthFor(table: Record<SizeStyle, number>, size: string, fallback: number): number {
-  return Object.prototype.hasOwnProperty.call(table, size) ? table[size as SizeStyle] : fallback
+  return own(table, size) ? table[size as SizeStyle] : fallback
 }
 
 export function strokeWidthFor(size: SizeStyle | string): number {
